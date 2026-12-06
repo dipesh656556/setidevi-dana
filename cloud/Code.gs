@@ -28,7 +28,23 @@ var SCHEMA = {
 var USER_COLS = ['phone', 'name', 'pin_hash', 'salt', 'token', 'role', 'active', 'created', 'last_sync', 'fails', 'locked_until', 'app_version'];
 
 /* ------------------------------------------------------------------ helpers */
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+// Works both ways: script opened from a Sheet (Extensions → Apps Script) or made alone at script.google.com
+var SS_ = null;
+function ss_() {
+  if (SS_) return SS_;
+  SS_ = SpreadsheetApp.getActiveSpreadsheet();
+  if (SS_) return SS_;
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('SHEET_ID');
+  if (id) { try { SS_ = SpreadsheetApp.openById(id); return SS_; } catch (e) {} }
+  SS_ = SpreadsheetApp.create('सेतीदेवी दाना डाटा');
+  p.setProperty('SHEET_ID', SS_.getId());
+  return SS_;
+}
+// Run this once (▶ Run → setup) to give permission and see the Sheet's address in the Execution log
+function setup() {
+  usersSheet_();
+  Logger.log('✔ तयार। डाटा यो Google Sheet मा बस्छ: ' + ss_().getUrl());
+}
 function now_() { return new Date().toISOString(); }
 function txt_(v) { return (typeof v === 'string' && v !== '' && /^[=+\-@0-9]/.test(v)) ? "'" + v : v; } // keep text as text
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
