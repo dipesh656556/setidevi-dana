@@ -21,7 +21,7 @@ function drawDoc(spec, ctx, W) {
   ctx.fillStyle = '#1b7f3b'; ctx.fillRect(0, 0, W, 8);
   if (LOGO.complete && LOGO.naturalWidth) { try { ctx.drawImage(LOGO, M, y + 4, 84, 84); } catch (e) {} }
   f(30, 800); text(st.org || '', W / 2, y + 38, 'center', '#1b5e20');
-  f(21); const sub2 = [st.addr, st.phone ? 'फोन: ' + nd(st.phone) : '', st.pan ? 'प्यान: ' + nd(st.pan) : ''].filter(Boolean).join('  |  ');
+  f(21); const sub2 = [st.addr, st.phone ? tr('फोन: ') + nd(st.phone) : '', st.pan ? tr('प्यान: ') + nd(st.pan) : ''].filter(Boolean).join('  |  ');
   if (sub2) text(sub2, W / 2, y + 70, 'center', '#444');
   y += 100;
   f(30, 800); const tw = ctx.measureText(spec.title).width + 48;
@@ -81,17 +81,17 @@ function drawDoc(spec, ctx, W) {
     text(a[0], W - M - 330, y + 32, 'right', a[2] ? '#111' : '#444');
     text(a[1], W - M, y + 32, 'right', a[3] || '#111'); y += a[2] ? 46 : 38;
   });
-  if (spec.note) { f(22); wrapText(ctx, 'कैफियत: ' + spec.note, M, y + 36, W - 2 * M, 32, '#333'); y += 36 + 32 * Math.ceil(ctx.measureText('कैफियत: ' + spec.note).width / (W - 2 * M)); }
+  if (spec.note) { f(22); wrapText(ctx, tr('कैफियत: ') + spec.note, M, y + 36, W - 2 * M, 32, '#333'); y += 36 + 32 * Math.ceil(ctx.measureText('कैफियत: ' + spec.note).width / (W - 2 * M)); }
   if (spec.sign) {
     y += 90; f(22, 700); const n = spec.sign.length, step = (W - 2 * M) / n;
     spec.sign.forEach((s, i) => {
       const cx = M + step * i + step / 2;
       ctx.strokeStyle = '#555'; ctx.beginPath(); ctx.moveTo(cx - 120, y); ctx.lineTo(cx + 120, y); ctx.stroke();
-      text(s, cx, y + 32, 'center', '#333');
+      text(s, cx, y + 32, 'center', '#333'); if (spec.by && spec.by[i]) text(spec.by[i], cx, y - 10, 'center', '#111');
     });
     y += 40;
   }
-  f(18); text(spec.stamp || ('बनाइएको: ' + bsLabel(BS.today()) + ' ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (me() ? ' · ' + me() : '')), W / 2, y + 40, 'center', '#888');
+  f(18); text(spec.stamp || (tr('बनाइएको: ') + tr(bsLabel(BS.today())) + ' ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (me() ? ' · ' + me() : '')), W / 2, y + 40, 'center', '#888');
   y += 60;
   return y;
 }
@@ -101,13 +101,15 @@ function wrapText(ctx, s, x, y, maxW, lh, color) {
   String(s).split(' ').forEach(w => { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { ctx.fillText(line, x, y); y += lh; line = w; } else line = t; });
   if (line) ctx.fillText(line, x, y);
 }
-async function renderDoc(spec) {
+async function docWidth(spec) { return (await renderDoc(spec, 0)).W; }
+async function renderDoc(spec0, scale, width) {
+  const spec = trSpec(spec0);
   try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
   if (!(LOGO.complete)) await new Promise(r => { LOGO.onload = LOGO.onerror = r; setTimeout(r, 800); });
   // measure pass: widen the page if the table is too wide
   const probe = document.createElement('canvas').getContext('2d');
-  let W = 900;
-  if (spec.table) {
+  let W = width || 900;
+  if (spec.table && !width) {
     probe.font = '700 23px ' + FONT;
     const need = spec.table.cols.reduce((a, c, i) => {
       let w = probe.measureText(c.h).width;
@@ -116,9 +118,10 @@ async function renderDoc(spec) {
     }, 0) + 72;
     W = Math.min(2400, Math.max(900, Math.ceil(need)));
   }
-  const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = 6000;
+  if (scale === 0) return { W };
+  const tmp = document.createElement('canvas'); tmp.width = 8; tmp.height = 8;   // only measures the height
   const H = drawDoc(spec, tmp.getContext('2d'), W);
-  const SC = 1.5; const c = document.createElement('canvas'); c.width = Math.round(W * SC); c.height = Math.round(H * SC);
+  const SC = scale || (H > 9000 ? 16000 / H : H > 5000 ? 1 : 1.5); const c = document.createElement('canvas'); c.width = Math.round(W * SC); c.height = Math.round(H * SC);
   const ctx = c.getContext('2d'); ctx.scale(SC, SC); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
   drawDoc(spec, ctx, W);
   return c;
@@ -131,7 +134,8 @@ async function showDoc(spec, fileName, shareText) {
   modal('<img class="docimg" src="' + url + '" alt="">' +
     '<div class="row2"><button class="btn big green" id="docsh">📤 पठाउनुहोस्</button><button class="btn big grey" id="doccl">✖ बन्द</button></div>' +
     '<p class="help center">📤 थिचेपछि <b>WhatsApp</b> वा <b>Messenger</b> छान्नुहोस् → ग्रुप छान्नुहोस् → पठाउनुहोस्।</p>' +
-    (!isNative() ? '<button class="btn grey" id="docdl">⬇️ फोटो डाउनलोड</button>' : ''));
+    '<div class="acts"><button class="btn blue" id="docpdf">📄 PDF</button>' + (spec.table ? '<button class="btn blue" id="docxl">📊 Excel</button>' : '') + (!isNative() ? '<button class="btn grey" id="docpr">🖨️ प्रिन्ट</button><button class="btn grey" id="docdl">⬇️ फोटो</button>' : '') + '</div>');
+  $('#docpdf').onclick = () => exportPdf(spec, fileName); const xl = $('#docxl'); if (xl) xl.onclick = () => exportXlsx(spec, fileName); const pr = $('#docpr'); if (pr) pr.onclick = () => printDoc(spec);
   $('#doccl').onclick = closeModal;
   $('#docsh').onclick = () => shareImage(url, fileName, shareText);
   const dl = $('#docdl'); if (dl) dl.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = fileName + '.png'; a.click(); };
@@ -139,7 +143,7 @@ async function showDoc(spec, fileName, shareText) {
 }
 async function shareImage(dataUrl, fileName, text) {
   const name = (fileName || 'chalan').replace(/[^\w\-]+/g, '_') + '.png';
-  const msg = S.settings.shareText === false ? '' : (text || '');
+  const msg = S.settings.shareText === false ? '' : tr(text || '');
   const C = window.Capacitor;
   if (isNative() && C.Plugins && C.Plugins.Filesystem && C.Plugins.Share) {
     try {
@@ -163,9 +167,12 @@ function chalanSpec(c) {
   const rows = (c.lines || []).map((l, i) => [nd(i + 1), itemName(l.item), num(l.qty), itemUnit(l.item), num(l.rate), money(r2(l.qty * l.rate), false)]);
   const units = [...new Set((c.lines || []).map(l => itemUnit(l.item)))];
   const qtyTot = units.length === 1 ? num((c.lines || []).reduce((a, l) => a + (+l.qty || 0), 0)) + '' : '';
-  const after = [];
+  const after = [], kg = (c.lines || []).reduce((a, l) => a + l.qty * kgPer(anyId('items', l.item)), 0);
+  if (kg) after.push(['जम्मा तौल', num(kg) + ' केजी']);
+  if (+c.disc) { after.push(['सामानको रकम', money(linesTotal(c.lines), false)]); after.push(['छुट', '- ' + money(c.disc, false)]); }
   if (S.settings.showBal !== false && p.type !== 'farm') {
-    const before = r2(partyBalance(c.party, c.date) - c.total + (+c.recv || 0) - laterSameDay(c));
+    const inBal = !NOT_COUNTED.includes(stOf(c));
+    const before = r2(partyBalance(c.party, c.date) - (inBal ? c.total - (+c.recv || 0) : 0) - laterSameDay(c));
     after.push(['अघिल्लो बाँकी', money(before, false)]);
     after.push(['यो चलान', money(c.total, false)]);
     if (+c.recv) after.push(['नगद प्राप्त', '- ' + money(c.recv, false)]);
@@ -175,9 +182,9 @@ function chalanSpec(c) {
     title: '🧾 दाना चलान', info: [
       ['चलान नं.', chalanNo(c)], ['मिति', bsLabel(c.date)],
       ['पाउने', (p.name || '?') + (p.type === 'center' ? ' सेन्टर' : '')], ['सवारी/चालक', [c.vehicle, c.driver ? staffName(c.driver) : ''].filter(Boolean).join(' / ') || '—'],
-    ],
-    table: { cols: [{ h: 'क्र.स.' }, { h: 'सामानको नाम', flex: 1 }, { h: 'परिमाण', r: 1 }, { h: 'एकाइ' }, { h: 'दर', r: 1 }, { h: 'रकम (रु.)', r: 1 }], rows, foot: [['', 'जम्मा', qtyTot, units.length === 1 ? units[0] : '', '', money(c.total, false)]] },
-    after, note: c.note, sign: ['तयार गर्ने', 'बुझाउने', 'बुझिलिने'],
+    ].concat(c.addr || p.addr ? [['ठेगाना', c.addr || p.addr]] : [], c.contact || p.phone ? [['फोन', nd(c.contact || p.phone)]] : [], c.from ? [['कहाँबाट', unitName(c.from)]] : [], c.dest ? [['कहाँसम्म', c.dest]] : []),
+    table: { cols: [{ h: 'क्र.स.' }, { h: 'सामानको नाम', flex: 1 }, { h: 'परिमाण', r: 1 }, { h: 'एकाइ' }, { h: 'दर', r: 1 }, { h: 'रकम (रु.)', r: 1 }], rows, foot: [['', 'जम्मा', qtyTot, units.length === 1 ? units[0] : '', '', money(linesTotal(c.lines), false)]] },
+    by: [((c.appr || [])[0] || {}).by || c.by || '', ((c.appr || []).filter(a => a.st === 'approved').pop() || {}).by || ''], after, note: c.note, sign: ['तयार गर्ने', 'स्वीकृत गर्ने', 'बुझिलिने'],
   };
 }
 // chalans of the same party on the same date entered after this one (so "previous balance" is right)

@@ -1,6 +1,6 @@
 # सेतीदेवी दाना व्यवस्थापन (Setidevi Dana)
 
-Android app for श्री सेतीदेवी दुग्ध उत्पादक सहकारी संस्था लि. — feed (दाना) stock and chalan management.
+Android + web app for श्री सेतीदेवी दुग्ध उत्पादक सहकारी संस्था लि. — complete feed (दाना) factory management: production, machines, raw material, cost per Bora, chalan, sales, expenses, staff, reports.
 
 ## के-के गर्छ
 - 🧾 **चलान** — ७ सेन्टर (देउराली, चिशापानी, पदाली, थिङगाँउ, देबिटार देउराली, कार्कीपाटी, छाँगे), गाई फार्म र अन्य ग्राहकलाई। आफैं चलान नं., रकम, अघिल्लो/जम्मा बाँकी।
@@ -12,10 +12,26 @@ Android app for श्री सेतीदेवी दुग्ध उत्�
 - ☁️ **अनलाइन** — Google Sheet मा सबै मोबाइलको डाटा एउटै ठाउँ (`cloud/SETUP-GUIDE.md`)। इन्टरनेट नभए पनि चल्छ।
 - 📅 नेपाली मिति (बि.सं.), नेपाली भाषा।
 
+## संस्करण २ मा थपिएको
+- 👑 **४ तह** — मालिक (`admin`), उच्च व्यवस्थापन (`top`), सुपरभाइजर (`sup`, पुरानो `staff` पनि), अपरेटर (`op`)। अनुमति सर्भरमै जाँचिन्छ (`cloud/Code.gs` → `refuse_`, `filter_`)।
+- ✅ **स्वीकृति** — मस्यौदा → पठाइएको → जाँच हुँदै → स्वीकृत / फिर्ता / अस्वीकृत। स्वीकृत रेकर्ड व्यवस्थापनले मात्र कारणसहित सच्याउँछ; पुरानो रूप इतिहासमा (`Audit`, `History` पाना) रहन्छ।
+- 🏭 **उत्पादन र मेसिन** — दाना, पिठो, ढुटो, पिना; समय, कच्चा पदार्थ, खेर, कार्यक्षमता, सर्भिस।
+- 🧮 **प्रति बोरा लागत** — हरेक उत्पादनको छुट्टै सूत्र; बोराको तौल र दर एपबाटै फेरिन्छ (सुरुमा ५० केजी)।
+- 🌍 **आयात लागत** — मुद्रा, भन्सार, ढुवानीसहित प्रति केजी लागत।
+- 💸 खर्च (बिल फोटोसहित), 📨 रिपोर्ट र निर्देशन, 🔔 सूचना, 📊 २०+ रिपोर्ट (PDF, Excel, फोटो, प्रिन्ट)।
+- 🧪 **नमुना डाटा** — सेटिङबाट; छुट्टै भण्डारमा रहन्छ, कहिल्यै सिंक हुँदैन।
+- 🌐 नेपाली / English, वि.सं. / ई.सं.
+
+### नियम
+- गणनामा: मस्यौदा, फिर्ता र अस्वीकृत बाहेक सबै रेकर्ड गनिन्छ। स्टक समायोजन र फिर्ता स्वीकृत भएपछि मात्र।
+- ज्याला लागत: `दिएको रकम` (सुरुको सेटिङ) वा `काम गरेको कमाइ`।
+- पुरानो सर्भर कोडसँग नयाँ एप चल्छ, तर नयाँ विभागका रेकर्ड सर्भर अपडेट नहुन्जेल फोनमै पर्खिन्छन्।
+
 ## APK
 GitHub मा push गरेपछि **Actions** ले APK बनाउँछ → **Releases → latest → SetideviDana.apk**।
 
 ## Files
 - `www/` — the app (plain HTML/JS, runs inside Capacitor)
+- `www/js/biz.js` — permission levels, approvals, cost per Bora, alerts; `prod.js` production/machines/expenses; `comm.js` reports/instructions/users; `rep.js` reports; `export.js` PDF/Excel; `home.js` dashboard + sample data; `i18n.js` English
 - `cloud/Code.gs` — Google Apps Script server; `cloud/SETUP-GUIDE.md` — setup steps in Nepali
 - `.github/workflows/build-apk.yml` — builds the APK on GitHub

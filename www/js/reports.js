@@ -1,25 +1,13 @@
 'use strict';
 /* ========== Reports, settings, backup ========== */
-R.reports = () => ({
-  title: '📊 रिपोर्ट',
-  html: '<div class="tiles small">' +
-    '<a class="tile c1" href="#/rday"><span class="ic">📅</span>दैनिक रिपोर्ट</a>' +
-    '<a class="tile c2" href="#/rsales"><span class="ic">🏪</span>सेन्टर अनुसार बिक्री</a>' +
-    '<a class="tile c4" href="#/rstock"><span class="ic">📦</span>स्टक आम्दानी-खर्च</a>' +
-    '<a class="tile c3" href="#/purchases"><span class="ic">📥</span>खरिद सूची</a>' +
-    '<a class="tile c11" href="#/payments"><span class="ic">💰</span>रकम कारोबार</a>' +
-    '<a class="tile c8" href="#/parties"><span class="ic">📒</span>खाता बाँकी</a>' +
-    '<a class="tile c5" href="#/salary"><span class="ic">👷</span>तलब पाना</a>' +
-    '<a class="tile c9" href="#/backup"><span class="ic">💾</span>Excel / ब्याकअप</a></div>',
-});
-
 function salesMatrix(from, to) {
-  const ch = live('chalans').filter(c => inRange(c.date, from, to));
+  const ch = cnt('chalans').filter(c => inRange(c.date, from, to));
   const pids = [...new Set(ch.map(c => c.party))];
   const parties = customers().filter(p => pids.includes(p.id)).concat(pids.filter(id => !customers().find(p => p.id === id)).map(id => anyId('parties', id) || { id, name: '?' }));
   const iids = [...new Set(ch.flatMap(c => (c.lines || []).map(l => l.item)))];
   const items = allItems().filter(i => iids.includes(i.id));
   const Q = {}, A = {};
+  ch.forEach(c => { if (+c.disc) A[c.party] = (A[c.party] || 0) - c.disc; });
   ch.forEach(c => (c.lines || []).forEach(l => { const k = c.party + '|' + l.item; Q[k] = (Q[k] || 0) + (+l.qty || 0); A[c.party] = (A[c.party] || 0) + r2(l.qty * l.rate); }));
   return { ch, parties, items, Q, A };
 }
@@ -65,9 +53,9 @@ R.rstock = (a, q) => {
 };
 R.rday = d => {
   const date = d && BS.valid(d) ? d : BS.today();
-  const ch = live('chalans').filter(c => c.date === date).sort(byDate);
-  const pu = live('purchases').filter(c => c.date === date);
-  const py = live('payments').filter(c => c.date === date);
+  const ch = cnt('chalans').filter(c => c.date === date).sort(byDate);
+  const pu = cnt('purchases').filter(c => c.date === date);
+  const py = cnt('payments').filter(c => c.date === date);
   const items = {}; ch.forEach(c => c.lines.forEach(l => { items[l.item] = (items[l.item] || 0) + (+l.qty || 0); }));
   const tot = ch.reduce((a, c) => a + c.total, 0), cash = ch.reduce((a, c) => a + (+c.recv || 0), 0) + py.filter(p => p.dir !== 'out').reduce((a, p) => a + p.amount, 0);
   const spec = () => ({
@@ -123,23 +111,3 @@ R.backup = () => ({
   },
 });
 
-/* ---------- settings ---------- */
-R.settings = () => {
-  const st = S.settings;
-  return {
-    title: '⚙️ सेटिङ',
-    html: '<a class="btn big blue" href="#/cloud">☁️ अनलाइन (लगइन / सिंक)</a>' +
-      '<div class="row2"><a class="btn grey" href="#/items">📦 सामानहरू</a><a class="btn grey" href="#/parties">🏪 सेन्टर / खाता</a></div>' +
-      '<div class="row2"><a class="btn grey" href="#/staff">👷 कर्मचारी</a><a class="btn grey" href="#/backup">💾 ब्याकअप</a></div>' +
-      '<form id="f" class="card" onsubmit="return false"><div class="lb">🏢 चलानमा देखिने संस्थाको विवरण</div>' +
-      txtIn('org', 'संस्थाको नाम', st.org) + txtIn('addr', 'ठेगाना', st.addr) + '<div class="row2">' + txtIn('phone', 'फोन', st.phone, 'inputmode="tel"') + txtIn('pan', 'प्यान नं.', st.pan) + '</div>' +
-      '<label class="check"><input type="checkbox" name="showBal" ' + (st.showBal !== false ? 'checked' : '') + '> चलानमा अघिल्लो बाँकी र जम्मा बाँकी देखाउने</label>' +
-      '<label class="check"><input type="checkbox" name="shareText" ' + (st.shareText !== false ? 'checked' : '') + '> फोटोसँगै छोटो सन्देश पनि पठाउने</label>' +
-      '<div class="lb">अंक</div>' + choice('digits', [{ v: 'ne', label: '१२३ नेपाली' }, { v: 'en', label: '123 English' }], st.digits, 'two') +
-      '<label class="check"><input type="checkbox" name="big" ' + (st.big ? 'checked' : '') + '> ठूलो अक्षर</label>' +
-      '<button class="btn big green" id="save">💾 सेभ</button></form><p class="help center">सेतीदेवी दाना व्यवस्थापन · संस्करण ' + nd(APP_VERSION) + '</p>',
-    after() {
-      $('#save').onclick = () => { const v = vals($('#f')); Object.assign(st, { org: v.org.trim(), addr: v.addr.trim(), phone: v.phone.trim(), pan: v.pan.trim(), showBal: v.showBal, shareText: v.shareText, digits: v.digits, big: v.big }); persist(); if (typeof pushSettings === 'function') pushSettings(); toast('✔ सेभ भयो'); render(); };
-    },
-  };
-};

@@ -3,9 +3,10 @@
 (async function start() {
   await loadState();
   seed();
+  if (isDemo() && !S.settings.demoBuilt) buildDemo();
   window.addEventListener('hashchange', render);
   render();
-  setTimeout(() => cloudSync(), 2500);
+  setTimeout(() => cloudSync(), 2500); setTimeout(setupReminder, 6000); setInterval(localNotify, 10 * 60 * 1000);
   window.addEventListener('online', () => cloudSync());
   setInterval(() => cloudSync(), 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); else flush(); });

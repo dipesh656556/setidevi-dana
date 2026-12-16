@@ -2,10 +2,14 @@
 /* ========== Core: state, storage, formatting, widgets ========== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '2.0.0';
 
 // Every record has: id, u (last change time), by (user), del (true = deleted, kept so the delete reaches other phones)
 const COLS = ['items', 'parties', 'purchases', 'chalans', 'payments', 'adjusts', 'staff', 'attend', 'staffpay', 'work'];
+const NEW_COLS = ['machines', 'units', 'xcats', 'prods', 'expenses', 'reports', 'comments', 'msgs', 'acks', 'audits'];
+NEW_COLS.forEach(c => COLS.push(c));
+// business records that go through: draft → submitted → review → approved
+const TX = ['purchases', 'chalans', 'payments', 'adjusts', 'staffpay', 'prods', 'expenses', 'reports'];
 
 const SEED_PARTIES = [
   ['p_c1', 'देउराली', 'center'], ['p_c2', 'चिशापानी', 'center'], ['p_c3', 'पदाली', 'center'], ['p_c4', 'थिङगाँउ', 'center'],
@@ -15,14 +19,19 @@ const SEED_ITEMS = [
   ['i_1', 'भटमास पिना', 'बोरा'], ['i_2', 'पिना', 'बोरा'], ['i_3', 'डि.ओ.सि. (DOC)', 'बोरा'],
   ['i_4', 'मिनरल्स', 'केजी'], ['i_5', 'मकै', 'केजी'], ['i_6', 'खुदो', 'केजी'],
 ];
+// the four things the factory makes; Bora weight, rates and formula are all editable in the app
+const SEED_FG = [['fg_dana', 'दाना', 'Dana', 'DN'], ['fg_pitho', 'पिठो', 'Pitho', 'PT'], ['fg_dhuto', 'ढुटो', 'Dhuto', 'DH'], ['fg_pina', 'पिना (उत्पादन)', 'Pina', 'PN']];
+const SEED_UNITS = [['u_prod', 'उत्पादन', 'dept'], ['u_store', 'गोदाम', 'dept'], ['u_sale', 'बिक्री / ढुवानी', 'dept'], ['u_admin', 'प्रशासन / लेखा', 'dept'], ['w_main', 'मुख्य गोदाम', 'wh'], ['b_main', 'मुख्य शाखा', 'branch']];
+const SEED_XCATS = [['x_labour', 'ज्याला / मजदुरी', 'labour'], ['x_repair', 'मेसिन मर्मत', 'maint'], ['x_elec', 'बिजुली', 'elec'], ['x_fuel', 'इन्धन', 'trans'], ['x_trans', 'ढुवानी / यातायात', 'trans'], ['x_load', 'लोड / अनलोड', 'trans'], ['x_office', 'कार्यालय खर्च', 'other'], ['x_food', 'खाजा / खाना', 'other'], ['x_pack', 'प्याकिङ (बोरा, धागो)', 'pack'], ['x_maint', 'सम्भार (सर्भिस)', 'maint'], ['x_other', 'अन्य खर्च', 'other']];
 
 const DEFAULT_STATE = () => ({
   v: 1,
   settings: {
     org: 'श्री सेतीदेवी दुग्ध उत्पादक सहकारी संस्था लि.', addr: '', phone: '', pan: '',
-    digits: 'ne', big: false, seeded: false, shareText: true, showBal: true,
+    digits: 'ne', big: false, seeded: false, shareText: true, showBal: true, lang: 'ne', cal: 'bs', labourMode: 'paid', deadline: '17:00', cashOpen: 0, bankOpen: 0, unusual: 2, boraKg: 50,
   },
   items: [], parties: [], purchases: [], chalans: [], payments: [], adjusts: [], staff: [], attend: [], staffpay: [], work: [], conf: [],
+  machines: [], units: [], xcats: [], prods: [], expenses: [], reports: [], comments: [], msgs: [], acks: [], audits: [], users: [], fileq: {},
   dirty: {},
 });
 let S = DEFAULT_STATE();
@@ -48,11 +57,12 @@ const MONTHS = BS.MONTHS.ne, WEEK = BS.WEEK.ne;
 function bsLabel(s, week) {
   if (!s || !BS.valid(s)) return '—';
   const { y, m, d } = BS.parse(s);
+  if (S.settings.cal === 'ad') return nd(adLabel(s)) + (week ? ' (' + WEEK[BS.weekday(s)] + ')' : '');
   let o = nd(d) + ' ' + MONTHS[m - 1] + ' ' + nd(y);
   if (week) o = WEEK[BS.weekday(s)] + ', ' + o;
   return o;
 }
-const bsShort = s => nd(s || '');
+const bsShort = s => nd(!s ? '' : S.settings.cal === 'ad' && BS.valid(s) ? BS.toAD(s).toISOString().slice(0, 10) : s);
 function monthLabel(y, m) { return MONTHS[m - 1] + ' ' + nd(y); }
 function adLabel(s) { return BS.toAD(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
 const fyLabel = fy => nd(String(fy).slice(-3) + '/' + String(fy + 1).slice(-2));
@@ -64,19 +74,43 @@ const live = col => S[col].filter(r => !r.del);
 const byId = (col, id) => S[col].find(r => r.id === id && !r.del);
 const anyId = (col, id) => S[col].find(r => r.id === id);
 function me() { return (typeof cloud === 'function' && cloud().name) || 'मोबाइल'; }
-function saveRec(col, rec) {
+const clone = o => JSON.parse(JSON.stringify(o));
+const myId = () => (typeof cloud === 'function' && cloud().phone) || 'local';
+// counted in stock, accounts and cost: everything entered, except drafts and records sent back / rejected
+const NOT_COUNTED = ['draft', 'returned', 'rejected'];
+const stOf = r => r.st || 'approved';               // records made before version 2 have no status = approved
+const cnt = col => live(col).filter(r => !NOT_COUNTED.includes(stOf(r)));
+const NO_AUDIT = ['attend', 'acks', 'comments', 'audits', 'work'];
+function saveRec(col, rec, why = '') {
+  const i = S[col].findIndex(r => r.id === rec.id), old = i >= 0 ? S[col][i] : null;
+  if (old && !old.del && !NO_AUDIT.includes(col) && old !== rec) audit(col, old, rec, why);
   rec.u = new Date().toISOString(); rec.by = me();
-  const i = S[col].findIndex(r => r.id === rec.id);
+  if (!rec.uid) rec.uid = (old && old.uid) || myId();
+  if (why) rec.why = why;
   if (i >= 0) S[col][i] = rec; else S[col].push(rec);
   S.dirty[col + ':' + rec.id] = 1; persist(); return rec;
 }
-function delRec(col, id) {
+// keep the previous version of every changed record: who, when, why
+function audit(col, old, rec, why) {
+  const strip = r => { const o = clone(r); ['u', 'by', 'why', 'appr'].forEach(k => delete o[k]); return JSON.stringify(o); };
+  if (!rec.del && strip(old) === strip(rec)) return;
+  const id = 'h' + uid(), u = new Date().toISOString();
+  S.audits.push({ id, u, by: me(), uid: myId(), date: BS.today(), col, rid: rec.id, act: rec.del ? 'del' : stOf(old) !== stOf(rec) && !why ? 'st' : 'edit', why, before: clone(old) });
+  S.dirty['audits:' + id] = 1;
+}
+function delRec(col, id, why = '') {
   const r = S[col].find(x => x.id === id); if (!r) return;
-  saveRec(col, { id, del: true, date: r.date || '' });
+  saveRec(col, { id, del: true, date: r.date || '', uid: r.uid || '' }, why);
 }
 function seed() {
-  if (S.settings.seeded) return;
   const t0 = '2000-01-01T00:00:00.000Z';
+  if (!S.settings.seeded2) {
+    SEED_FG.forEach(([id, name, en, code], i) => { if (!anyId('items', id)) S.items.push({ id, name, en, code, kind: 'fg', unit: 'बोरा', boraKg: 50, buyRate: '', saleRate: '', prodRate: '', target: '', opening: 0, minQty: '', bom: [], formula: {}, order: i + 1, active: true, u: t0, by: '' }); });
+    SEED_UNITS.forEach(([id, name, type], i) => { if (!anyId('units', id)) S.units.push({ id, name, type, order: i + 1, active: true, u: t0, by: '' }); });
+    SEED_XCATS.forEach(([id, name, bucket], i) => { if (!anyId('xcats', id)) S.xcats.push({ id, name, bucket, order: i + 1, active: true, u: t0, by: '' }); });
+    S.settings.seeded2 = true; persist();
+  }
+  if (S.settings.seeded) return;
   SEED_PARTIES.forEach(([id, name, type], i) => { if (!anyId('parties', id)) S.parties.push({ id, name, type, phone: '', opening: 0, order: i + 1, active: true, u: t0, by: '' }); });
   SEED_ITEMS.forEach(([id, name, unit], i) => { if (!anyId('items', id)) S.items.push({ id, name, unit, buyRate: '', saleRate: '', opening: 0, minQty: '', order: i + 1, active: true, u: t0, by: '' }); });
   S.settings.seeded = true; persist();
@@ -108,15 +142,18 @@ const DB = {
     });
   },
 };
+const isDemo = () => { try { return localStorage.getItem('dana_demo') === '1'; } catch (e) { return false; } };
+const SKEY = isDemo() ? 'demo' : 'state';   // sample data lives in its own store and is never uploaded
 async function loadState() {
   await DB.open();
-  const s = await DB.get('state');
-  if (s && s.v) { const d = DEFAULT_STATE(); S = Object.assign(d, s); S.settings = Object.assign(d.settings, s.settings); COLS.concat(['conf']).forEach(c => { if (!Array.isArray(S[c])) S[c] = []; }); S.dirty = S.dirty || {}; }
+  const s = await DB.get(SKEY);
+  if (s && s.v) { const d = DEFAULT_STATE(); S = Object.assign(d, s); S.settings = Object.assign(d.settings, s.settings); COLS.concat(['conf']).forEach(c => { if (!Array.isArray(S[c])) S[c] = []; }); S.users = S.users || []; S.fileq = S.fileq || {}; S.dirty = S.dirty || {}; }
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 }
 let saveTimer = null;
-function persist() { clearTimeout(saveTimer); saveTimer = setTimeout(() => DB.put('state', JSON.parse(JSON.stringify(S))), 50); if (typeof scheduleSync === 'function') scheduleSync(); }
-function flush() { clearTimeout(saveTimer); return DB.put('state', JSON.parse(JSON.stringify(S))); }
+const _cc = new Map();   // cost results, thrown away whenever data changes
+function persist() { _cc.clear(); clearTimeout(saveTimer); saveTimer = setTimeout(() => DB.put(SKEY, JSON.parse(JSON.stringify(S))), 50); if (typeof scheduleSync === 'function') scheduleSync(); }
+function flush() { clearTimeout(saveTimer); return DB.put(SKEY, JSON.parse(JSON.stringify(S))); }
 
 /* ---------- UI helpers ---------- */
 function toast(msg) {
@@ -222,8 +259,20 @@ const itemUnit = id => { const i = anyId('items', id); return i ? i.unit || '' :
 const partyName = id => { const p = anyId('parties', id); return p ? p.name : '?'; };
 const staffName = id => { const s = anyId('staff', id); return s ? s.name : '—'; };
 const sortOrder = (a, b) => (+a.order || 999) - (+b.order || 999) || String(a.name).localeCompare(String(b.name));
-const activeItems = () => live('items').filter(i => i.active !== false).sort(sortOrder);
-const allItems = () => live('items').sort(sortOrder);
+const isFG = i => !!i && i.kind === 'fg';
+const itemSort = (a, b) => (isFG(a) ? 0 : 1) - (isFG(b) ? 0 : 1) || sortOrder(a, b);
+const activeItems = () => live('items').filter(i => i.active !== false).sort(itemSort);
+const fgItems = () => activeItems().filter(isFG);
+const rawItems = () => activeItems().filter(i => !isFG(i));
+const unitsOf = t => live('units').filter(x => x.type === t && x.active !== false).sort(sortOrder);
+const unitName = id => { const x = anyId('units', id); return x ? x.name : ''; };
+const machines = () => live('machines').filter(m => m.active !== false).sort(sortOrder);
+const machName = id => { const m = anyId('machines', id); return m ? m.name + (m.no ? ' (' + nd(m.no) + ')' : '') : ''; };
+const xcats = () => live('xcats').filter(x => x.active !== false).sort(sortOrder);
+const xcatName = id => { const x = anyId('xcats', id); return x ? x.name : '?'; };
+// KG in one unit of an item
+function kgPer(it) { if (!it) return 0; if (isFG(it)) return toNum(it.boraKg) || toNum(S.settings.boraKg) || 50; return toNum(it.kgPer) || { 'केजी': 1, 'क्विन्टल': 100, 'मे.टन': 1000, 'बोरा': toNum(S.settings.boraKg) || 50 }[it.unit] || 0; }
+const allItems = () => live('items').sort(itemSort);
 const customers = () => live('parties').filter(p => p.type !== 'supplier').sort((a, b) => ({ center: 0, farm: 1, other: 2 }[a.type] - { center: 0, farm: 1, other: 2 }[b.type]) || sortOrder(a, b));
 const suppliers = () => live('parties').filter(p => p.type === 'supplier').sort(sortOrder);
 const activeStaff = () => live('staff').filter(s => s.active !== false).sort(sortOrder);
@@ -237,11 +286,16 @@ const ADJ = {
   minus: { name: '➖ गन्ती मिलान (कम)', sign: -1 },
 };
 // All stock movements of one item (or all items), sorted by date
+const recvQty = l => (l.rqty === undefined || l.rqty === '' || l.rqty === null ? +l.qty || 0 : +l.rqty || 0);   // received may differ from bought
 function movements(itemId) {
   const out = [];
-  live('purchases').forEach(p => (p.lines || []).forEach(l => { if (!itemId || l.item === itemId) out.push({ date: p.date, item: l.item, qty: +l.qty || 0, kind: 'in', text: '📥 खरिद' + (p.party ? ': ' + partyName(p.party) : '') + (p.bill ? ' (बिल ' + nd(p.bill) + ')' : ''), ref: p, u: p.u }); }));
-  live('chalans').forEach(c => (c.lines || []).forEach(l => { if (!itemId || l.item === itemId) out.push({ date: c.date, item: l.item, qty: -(+l.qty || 0), kind: 'out', text: '🧾 चलान ' + chalanNo(c) + ': ' + partyName(c.party), ref: c, u: c.u }); }));
-  live('adjusts').forEach(a => { if (!itemId || a.item === itemId) { const d = ADJ[a.type] || ADJ.plus; out.push({ date: a.date, item: a.item, qty: d.sign * (+a.qty || 0), kind: 'adj', text: d.name + (a.party ? ': ' + partyName(a.party) : '') + (a.note ? ' — ' + a.note : ''), ref: a, u: a.u }); } });
+  cnt('purchases').forEach(p => (p.lines || []).forEach(l => { if (!itemId || l.item === itemId) out.push({ date: p.date, item: l.item, qty: recvQty(l), kind: 'in', text: '📥 खरिद' + (p.party ? ': ' + partyName(p.party) : '') + (p.bill ? ' (बिल ' + nd(p.bill) + ')' : ''), ref: p, u: p.u }); }));
+  cnt('chalans').forEach(c => (c.lines || []).forEach(l => { if (!itemId || l.item === itemId) out.push({ date: c.date, item: l.item, qty: -(+l.qty || 0), kind: 'out', text: '🧾 चलान ' + chalanNo(c) + ': ' + partyName(c.party), ref: c, u: c.u }); }));
+  cnt('adjusts').forEach(a => { if (stOf(a) === 'approved' && (!itemId || a.item === itemId)) { const d = ADJ[a.type] || ADJ.plus; out.push({ date: a.date, item: a.item, qty: d.sign * (+a.qty || 0), kind: 'adj', text: d.name + (a.party ? ': ' + partyName(a.party) : '') + (a.note ? ' — ' + a.note : ''), ref: a, u: a.u }); } });
+  cnt('prods').forEach(p => {
+    if (!itemId || p.item === itemId) out.push({ date: p.date, item: p.item, qty: +p.bora || 0, kind: 'made', text: '🏭 उत्पादन' + (p.machine ? ': ' + machName(p.machine) : ''), ref: p, u: p.u });
+    (p.raws || []).forEach(l => { if (+l.used && (!itemId || l.item === itemId)) out.push({ date: p.date, item: l.item, qty: -l.used, kind: 'used', text: '🏭 ' + itemName(p.item) + ' बनाउन प्रयोग', ref: p, u: p.u }); });
+  });
   return out.sort(byDate);
 }
 function stockOf(itemId, upto = '9999') {
@@ -251,13 +305,13 @@ function stockOf(itemId, upto = '9999') {
 }
 function stockTable(from, to) {
   const rows = allItems().map(it => {
-    const o = { item: it, open: toNum(it.opening), inq: 0, outq: 0, ret: 0, adj: 0 };
+    const o = { item: it, open: toNum(it.opening), inq: 0, made: 0, used: 0, outq: 0, ret: 0, adj: 0 };
     movements(it.id).forEach(m => {
       if (m.date < from) o.open += m.qty;
-      else if (m.date <= to) { if (m.kind === 'in') o.inq += m.qty; else if (m.kind === 'out') o.outq -= m.qty; else if (m.ref.type === 'ret') o.ret += m.qty; else o.adj += m.qty; }
+      else if (m.date <= to) { if (m.kind === 'in') o.inq += m.qty; else if (m.kind === 'made') o.made += m.qty; else if (m.kind === 'used') o.used -= m.qty; else if (m.kind === 'out') o.outq -= m.qty; else if (m.ref.type === 'ret') o.ret += m.qty; else o.adj += m.qty; }
     });
-    o.bal = r3(o.open + o.inq - o.outq + o.ret + o.adj);
-    o.value = r2(o.bal * toNum(it.buyRate || it.saleRate));
+    o.bal = r3(o.open + o.inq + o.made - o.used - o.outq + o.ret + o.adj);
+    o.value = r2(o.bal * (itemCost(it.id, to) || toNum(it.saleRate)));
     return o;
   });
   return rows;
@@ -286,10 +340,10 @@ const linesTotal = lines => r2((lines || []).reduce((a, l) => a + r2((+l.qty || 
 // Positive = the party owes us (लिनुपर्ने); negative = we owe them (दिनुपर्ने)
 function partyEntries(pid) {
   const e = [];
-  live('chalans').forEach(c => { if (c.party === pid) { e.push({ date: c.date, text: '🧾 चलान नं. ' + chalanNo(c), dr: c.total, cr: 0, ref: c, u: c.u }); if (+c.recv) e.push({ date: c.date, text: '💵 चलानमा नगद प्राप्त', dr: 0, cr: +c.recv, ref: c, u: c.u + '1' }); } });
-  live('payments').forEach(p => { if (p.party === pid) e.push({ date: p.date, text: (p.dir === 'out' ? '💸 भुक्तानी दिइयो' : '💰 रकम प्राप्त') + (p.mode === 'bank' ? ' (बैंक)' : '') + (p.note ? ' — ' + p.note : ''), dr: p.dir === 'out' ? +p.amount : 0, cr: p.dir === 'out' ? 0 : +p.amount, ref: p, u: p.u }); });
-  live('purchases').forEach(p => { if (p.party === pid) { e.push({ date: p.date, text: '📥 खरिद' + (p.bill ? ' बिल ' + nd(p.bill) : ''), dr: 0, cr: p.total, ref: p, u: p.u }); if (+p.paid) e.push({ date: p.date, text: '💸 खरिदमा नगद दिइयो', dr: +p.paid, cr: 0, ref: p, u: p.u + '1' }); } });
-  live('adjusts').forEach(a => { if (a.type === 'ret' && a.party === pid && +a.amount) e.push({ date: a.date, text: '↩️ फिर्ता: ' + itemName(a.item) + ' ' + num(a.qty) + ' ' + itemUnit(a.item), dr: 0, cr: +a.amount, ref: a, u: a.u }); });
+  cnt('chalans').forEach(c => { if (c.party === pid) { e.push({ date: c.date, text: '🧾 चलान नं. ' + chalanNo(c), dr: c.total, cr: 0, ref: c, u: c.u }); if (+c.recv) e.push({ date: c.date, text: '💵 चलानमा नगद प्राप्त', dr: 0, cr: +c.recv, ref: c, u: c.u + '1' }); } });
+  cnt('payments').forEach(p => { if (p.party === pid) e.push({ date: p.date, text: (p.dir === 'out' ? '💸 भुक्तानी दिइयो' : '💰 रकम प्राप्त') + (p.mode === 'bank' ? ' (बैंक)' : '') + (p.note ? ' — ' + p.note : ''), dr: p.dir === 'out' ? +p.amount : 0, cr: p.dir === 'out' ? 0 : +p.amount, ref: p, u: p.u }); });
+  cnt('purchases').forEach(p => { if (p.party === pid) { e.push({ date: p.date, text: '📥 खरिद' + (p.bill ? ' बिल ' + nd(p.bill) : ''), dr: 0, cr: p.total, ref: p, u: p.u }); if (+p.paid) e.push({ date: p.date, text: '💸 खरिदमा नगद दिइयो', dr: +p.paid, cr: 0, ref: p, u: p.u + '1' }); } });
+  cnt('adjusts').forEach(a => { if (stOf(a) === 'approved' && a.type === 'ret' && a.party === pid && +a.amount) e.push({ date: a.date, text: '↩️ फिर्ता: ' + itemName(a.item) + ' ' + num(a.qty) + ' ' + itemUnit(a.item), dr: 0, cr: +a.amount, ref: a, u: a.u }); });
   return e.sort(byDate);
 }
 function partyBalance(pid, upto = '9999') {
@@ -305,32 +359,59 @@ const ATT = { P: { name: 'उपस्थित', short: 'उ', cls: 'p' }, H: {
 const attId = (sid, date) => 'a_' + sid + '_' + date;
 const attOf = (sid, date) => { const a = byId('attend', attId(sid, date)); return a ? a.status : ''; };
 // Monthly staff: every working day counts unless marked अनुपस्थित (½ day = half). Saturdays/holidays need no marking.
-// Daily-wage staff: only days marked उपस्थित / बिदा / ½ are paid.
-function salaryMonth(s, y, m, upto = BS.today()) {
-  const ms = BS.str(y, m, 1), me = BS.monthEnd(y, m), days = BS.dim(y, m);
-  const from = s.join && s.join > ms ? s.join : ms;
-  let to = me < upto ? me : upto; if (s.left && s.left < to) to = s.left;
-  const c = { P: 0, H: 0, L: 0, A: 0 };
-  live('attend').forEach(a => { if (a.staff === s.id && inRange(a.date, from, to) && c[a.status] !== undefined) c[a.status]++; });
+// Daily-wage staff: only days marked उपस्थित / बिदा / ½ are paid.  Overtime = hours × rate (rate defaults to one working hour's pay).
+const WORK_HOURS = 8;
+function otRate(s, days = 30) { return toNum(s.otRate) || r2(toNum(s.salary) / (s.payType === 'day' ? 1 : days) / WORK_HOURS); }
+// earnings of one staff member between two dates that lie in the SAME month
+function earnPart(s, a, b) {
+  const { y, m } = BS.parse(a), days = BS.dim(y, m);
+  const from = s.join && s.join > a ? s.join : a, to = s.left && s.left < b ? s.left : b;
+  const c = { P: 0, H: 0, L: 0, A: 0 }; let ot = 0;
+  live('attend').forEach(x => { if (x.staff === s.id && inRange(x.date, from, to)) { if (c[x.status] !== undefined) c[x.status]++; ot += +x.ot || 0; } });
   const span = from <= to ? BS.diffDays(from, to) + 1 : 0;
   const payDays = s.payType === 'day' ? c.P + c.L + c.H * 0.5 : Math.max(0, span - c.A - c.H * 0.5);
-  const earned = s.payType === 'day' ? r2(toNum(s.salary) * payDays) : r2(toNum(s.salary) / days * payDays);
-  const adv = r2(live('staffpay').filter(p => p.staff === s.id && p.type === 'advance' && inRange(p.date, ms, me)).reduce((a, p) => a + (+p.amount || 0), 0));
-  const paid = r2(live('staffpay').filter(p => p.staff === s.id && p.type !== 'advance' && inRange(p.date, ms, me)).reduce((a, p) => a + (+p.amount || 0), 0));
-  return { c, days, span, payDays, earned, adv, paid, net: r2(earned - adv - paid) };
+  const base = s.payType === 'day' ? r2(toNum(s.salary) * payDays) : r2(toNum(s.salary) / days * payDays);
+  const otAmt = r2(ot * otRate(s, days));
+  const bonus = r2(cnt('staffpay').filter(p => p.staff === s.id && p.type === 'bonus' && inRange(p.date, a, b)).reduce((x, p) => x + (+p.amount || 0), 0));
+  return { c, days, span, payDays, ot, otAmt, bonus, base, hours: c.P * WORK_HOURS + c.H * WORK_HOURS / 2 + ot, earned: r2(base + otAmt + bonus) };
 }
-// Total still owed to a staff member up to a date (earned − all money given)
+function earnIn(s, from, to) {   // any range, month by month
+  let t = 0, { y, m } = BS.parse(from), g = 0;
+  while (g++ < 400) { const ms = BS.monthStart(y, m); if (ms > to) break; const me = BS.monthEnd(y, m); t += earnPart(s, ms < from ? from : ms, me > to ? to : me).earned; m++; if (m > 12) { m = 1; y++; } }
+  return r2(t);
+}
+function salaryMonth(s, y, m, upto = BS.today()) {
+  const ms = BS.str(y, m, 1), me = BS.monthEnd(y, m), end = me < upto ? me : upto;
+  const e = end >= ms ? earnPart(s, ms, end) : { c: { P: 0, H: 0, L: 0, A: 0 }, days: BS.dim(y, m), span: 0, payDays: 0, ot: 0, otAmt: 0, bonus: 0, base: 0, hours: 0, earned: 0 };
+  const sum = f => r2(cnt('staffpay').filter(p => p.staff === s.id && inRange(p.date, ms, me) && f(p.type)).reduce((a, p) => a + (+p.amount || 0), 0));
+  const adv = sum(t => t === 'advance'), ded = sum(t => t === 'deduct'), paid = sum(t => t !== 'advance' && t !== 'deduct');
+  return Object.assign(e, { adv, ded, paid, net: r2(e.earned - adv - ded - paid) });
+}
+// Total still owed to a staff member up to a date (earned − all money given − deductions)
 function staffDue(s, upto = BS.today()) {
   let due = toNum(s.opening);
   const start = s.join && BS.valid(s.join) ? s.join : (live('attend').filter(a => a.staff === s.id).map(a => a.date).sort()[0] || upto);
-  let { y, m } = BS.parse(start); const end = BS.parse(upto); let guard = 0;
-  while ((y < end.y || (y === end.y && m <= end.m)) && guard++ < 400) { due += salaryMonth(s, y, m, upto).earned; m++; if (m > 12) { m = 1; y++; } }
-  live('staffpay').forEach(p => { if (p.staff === s.id && p.date <= upto) due -= +p.amount || 0; });
+  if (start <= upto) due += earnIn(s, BS.monthStart(BS.parse(start).y, BS.parse(start).m), upto);
+  cnt('staffpay').forEach(p => { if (p.staff === s.id && p.date <= upto) due -= +p.amount || 0; });
   return r2(due);
 }
 
 /* ---------- files ---------- */
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+async function saveBin(name, b64, mime) {
+  const C = window.Capacitor;
+  if (isNative() && C.Plugins && C.Plugins.Filesystem) {
+    try {
+      const FS = C.Plugins.Filesystem;
+      try { await FS.writeFile({ path: 'SetideviDana/' + name, data: b64, directory: 'DOCUMENTS', recursive: true }); } catch (e) {}
+      const r = await FS.writeFile({ path: name, data: b64, directory: 'CACHE', recursive: true });
+      if (C.Plugins.Share) await C.Plugins.Share.share({ title: name, files: [r.uri] }).catch(() => {});
+      toast('✔ सेभ भयो'); return;
+    } catch (e) { toast('त्रुटि: ' + e.message); return; }
+  }
+  const a = document.createElement('a'); a.href = 'data:' + mime + ';base64,' + b64; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  toast('✔ डाउनलोड भयो');
+}
 async function saveFile(name, content, mime) {
   const C = window.Capacitor;
   if (isNative() && C.Plugins && C.Plugins.Filesystem) {

@@ -8,13 +8,16 @@ function parseHash() {
   return [route || 'home', arg ? decodeURIComponent(arg) : '', q];
 }
 function render() {
-  const [route, arg, q] = parseHash();
+  let [route, arg, q] = parseHash();
   closeModal();
-  const fn = R[route] || R.home;
+  if (cloud().locked && !isDemo()) route = 'cloud';                       // signed out: nothing is shown until login
+  if (!R[route] || lvl() > (ACC[route] || 4)) route = 'home';
+  const fn = R[route];
   let v; try { v = fn(arg, q); } catch (e) { console.error(e); v = { title: 'त्रुटि', html: '<div class="alert red">' + esc(e.message) + '</div>' }; }
   document.body.classList.toggle('big', !!S.settings.big);
-  $('#app').innerHTML = '<header class="top">' + (route === 'home' ? '<img class="hlogo" src="icons/logo.png" alt="">' : '<button class="hb" onclick="history.back()">◀</button>') +
-    '<h1>' + v.title + '</h1>' + (route === 'home' ? '<a class="hb" href="#/settings">⚙️</a>' : '<a class="hb" href="#/home">🏠</a>') + '</header><main>' + v.html + '</main>';
+  const nb = newNotices().length, side = route !== 'cloud' || !cloud().locked;
+  $('#app').innerHTML = demoBar() + '<header class="top">' + (route === 'home' ? '<img class="hlogo" src="icons/logo.png" alt="">' : '<button class="hb" onclick="history.back()">◀</button>') +
+    '<h1>' + v.title + '</h1>' + (route === 'home' ? '' : '<a class="hb home" href="#/home">🏠</a>') + '<a class="hb bell" href="#/notices">🔔' + badge(nb) + '</a></header>' + (side ? sideNav(route) : '') + '<main>' + v.html + '</main>' + (side ? bottomNav(route) : '');
   window.scrollTo(0, 0);
   if (v.after) v.after();
 }
@@ -40,50 +43,24 @@ function getRange(q, def = 'month') {
   return [from, to];
 }
 
-/* ---------- home ---------- */
-R.home = () => {
-  const td = BS.today();
-  const todayCh = live('chalans').filter(c => c.date === td);
-  const recv = customers().reduce((a, p) => a + Math.max(0, partyBalance(p.id)), 0);
-  const low = lowStock();
-  const att = activeStaff().length ? activeStaff().filter(s => attOf(s.id, td)).length + '/' + activeStaff().length : '—';
-  return {
-    title: 'दाना व्यवस्थापन',
-    html: (typeof cloudBadge === 'function' ? cloudBadge() : '') +
-      '<a class="todaycard" href="#/chalans?from=' + td + '&to=' + td + '"><div class="big-date">' + bsLabel(td, true) + '</div><small>' + adLabel(td) + '</small></a>' +
-      '<div class="stats"><div><span>आजका चलान</span><b>' + nd(todayCh.length) + '</b></div><div><span>आजको बिक्री</span><b>' + money(todayCh.reduce((a, c) => a + c.total, 0), false) + '</b></div><div><span>हाजिरी</span><b>' + nd(att) + '</b></div></div>' +
-      (low.length ? '<a class="alert orange" href="#/stock">⚠️ स्टक कम: ' + low.map(i => esc(i.name) + ' (' + num(stockOf(i.id)) + ')').join(', ') + '</a>' : '') +
-      '<a class="btn big green" href="#/chalan/new">🧾 नयाँ चलान बनाउनुहोस्</a>' +
-      '<div class="tiles">' +
-      '<a class="tile c2" href="#/chalans"><span class="ic">📋</span>चलान सूची</a>' +
-      '<a class="tile c4" href="#/stock"><span class="ic">📦</span>स्टक<small>' + nd(activeItems().length) + ' सामान</small></a>' +
-      '<a class="tile c3" href="#/purchase/new"><span class="ic">📥</span>स्टक आम्दानी<small>(खरिद)</small></a>' +
-      '<a class="tile c6" href="#/adjust/new"><span class="ic">🔄</span>फिर्ता / समायोजन</a>' +
-      '<a class="tile c1" href="#/parties"><span class="ic">📒</span>सेन्टर खाता<small>लिनुपर्ने ' + money(recv, false) + '</small></a>' +
-      '<a class="tile c11" href="#/pay/new"><span class="ic">💰</span>रकम प्राप्त / भुक्तानी</a>' +
-      '<a class="tile c5" href="#/staff"><span class="ic">👷</span>कर्मचारी</a>' +
-      '<a class="tile c7" href="#/attend"><span class="ic">🗓️</span>आजको हाजिरी</a>' +
-      '<a class="tile c10" href="#/reports"><span class="ic">📊</span>रिपोर्ट</a>' +
-      '<a class="tile c9" href="#/settings"><span class="ic">⚙️</span>सेटिङ</a>' +
-      '</div>',
-  };
-};
-
 /* ---------- line entry (used by chalan & purchase) ---------- */
 function linesBox(lines, rateKey, showStock) {
   const map = {}; (lines || []).forEach(l => { map[l.item] = l; });
   const its = activeItems(); (lines || []).forEach(l => { if (!its.find(i => i.id === l.item)) { const it = anyId('items', l.item); if (it) its.push(it); } });
   if (!its.length) return '<div class="alert orange">पहिले <a href="#/items"><u>सामान</u></a> थप्नुहोस्।</div>';
+  if (rateKey === 'buyRate') its.sort((a, b) => (isFG(a) ? 1 : 0) - (isFG(b) ? 1 : 0));
+  let grp = ''; const grouped = its.some(isFG) && its.some(i => !isFG(i));
   return '<div class="lines">' + its.map(it => {
+    const g = isFG(it) ? '🏭 हाम्रो उत्पादन' : '📦 कच्चा पदार्थ / अरू सामान', head = grouped && g !== grp ? '<div class="lb">' + (grp = g) + '</div>' : '';
     const l = map[it.id] || {}; const rate = l.rate !== undefined ? l.rate : it[rateKey];
-    return '<div class="lrow2" data-item="' + it.id + '"><div class="ln"><b>' + esc(it.name) + '</b><small>' + esc(it.unit || '') + (showStock ? ' · स्टक: <span class="stk">' + num(stockOf(it.id)) + '</span>' : '') + '</small></div>' +
+    return head + '<div class="lrow2" data-item="' + it.id + '" data-fg="' + (isFG(it) ? 1 : '') + '"><div class="ln"><b>' + esc(it.name) + '</b><small>' + esc(it.unit || '') + (showStock ? ' · स्टक: <span class="stk">' + num(stockOf(it.id)) + '</span>' : '') + '</small></div>' +
       '<label><small>परिमाण</small><input class="inp num q" inputmode="decimal" value="' + esc(l.qty ? nd(l.qty) : '') + '" placeholder="०"></label>' +
       '<label><small>दर</small><input class="inp num r" inputmode="decimal" value="' + esc(rate === '' || rate == null ? '' : nd(rate)) + '"></label>' +
-      '<div class="la">' + (l.qty ? money(l.qty * (+rate || 0), false) : '') + '</div></div>';
+      '<div class="la">' + (l.qty ? money(l.qty * (+rate || 0), false) : '') + '</div>' + (rateKey === 'buyRate' ? '<label class="rq"><small>पाएको परिमाण (फरक भए मात्र)</small><input class="inp num rqi" inputmode="decimal" value="' + esc(l.rqty !== undefined && l.rqty !== '' ? nd(l.rqty) : '') + '"></label>' : '') + '</div>';
   }).join('') + '</div>';
 }
 function readLines() {
-  return $$('.lrow2').map(r => ({ item: r.dataset.item, qty: r3(toNum($('.q', r).value)), rate: r2(toNum($('.r', r).value)) })).filter(l => l.qty > 0);
+  return $$('.lrow2').map(r => ({ item: r.dataset.item, qty: r3(toNum($('.q', r).value)), rate: r2(toNum($('.r', r).value)), ...($('.rqi', r) && $('.rqi', r).value.trim() !== '' ? { rqty: r3(toNum($('.rqi', r).value)) } : {}) })).filter(l => l.qty > 0);
 }
 function bindLines(onChange) {
   const upd = () => {
@@ -107,31 +84,36 @@ R.chalan = (id, q) => {
       '<div class="lb">🏪 कहाँ पठाउने?</div>' + choice('party', parties.map(p => ({ v: p.id, label: esc(p.name), icon: p.type === 'farm' ? '🐄' : p.type === 'other' ? '👤' : '📍' })), c.party, 'wrap') +
       '<button type="button" class="btn grey" id="newp">➕ अन्य ग्राहक (नयाँ नाम)</button>' +
       '<div class="lb">📦 सामान र परिमाण</div>' + linesBox(c.lines, 'saleRate', true) +
-      '<div class="amtbox"><span>जम्मा रकम</span><b id="tot">' + money(0) + '</b></div>' +
+      numIn('disc', '🏷️ छुट रकम (भए)', c.disc ? nd(c.disc) : '') +
+      '<div class="amtbox"><span>जम्मा रकम <small id="kgt"></small></span><b id="tot">' + money(0) + '</b></div>' +
       '<div class="row2">' + txtIn('vehicle', '🚚 सवारी नं.', c.vehicle) + selIn('driver', '👷 लैजाने कर्मचारी', staffOpts, c.driver) + '</div>' +
       numIn('recv', '💵 अहिले नगद प्राप्त (भए)', c.recv ? nd(c.recv) : '') + txtIn('note', '📝 कैफियत', c.note) +
+      '<details class="more"' + (c.addr || c.contact || c.from || c.dest ? ' open' : '') + '><summary>➕ ठेगाना, फोन, कहाँबाट / कहाँसम्म</summary><div class="row2">' + txtIn('addr', '📍 पाउनेको ठेगाना', c.addr) + txtIn('contact', '📞 फोन', c.contact, 'inputmode="tel"') + selIn('from', '🏬 कहाँबाट पठाएको', [{ v: '', label: '—' }].concat(unitsOf('wh').map(w => ({ v: w.id, label: w.name }))), c.from) + txtIn('dest', '🏁 कहाँ पुग्ने', c.dest) + '</div></details>' +
       '<button class="btn big green" id="save">💾 सेभ र 📤 पठाउने</button>' +
       '<button class="btn grey" id="save2">💾 सेभ मात्र</button>' +
       (old ? '<button class="btn red" id="del">🗑️ यो चलान मेटाउनुहोस्</button>' : '') + '</form>',
     after() {
-      bindLines(t => { $('#tot').textContent = money(t); });
+      const tt = t => { $('#tot').textContent = money(r2(t - toNum($('input[name=disc]').value))); const kg = readLines().reduce((a, l) => a + l.qty * kgPer(anyId('items', l.item)), 0); $('#kgt').textContent = kg ? num(kg) + ' केजी' : ''; };
+      bindLines(tt); $('input[name=disc]').addEventListener('input', () => tt(linesTotal(readLines())));
       $('#newp').onclick = () => quickParty('other', p => { const f = vals($('#f')); window._draft = { lines: readLines(), date: f.date, vehicle: f.vehicle, driver: f.driver, recv: toNum(f.recv), note: f.note }; go('#/chalan/' + (old ? old.id : 'new') + '?party=' + p.id + '&date=' + f.date); });
       const save = async share => {
         const v = vals($('#f')); const lines = readLines();
         if (!v.party) { toast('⚠️ कहाँ पठाउने छान्नुहोस्'); return; }
         if (!lines.length) { toast('⚠️ कम्तीमा एउटा सामानको परिमाण लेख्नुहोस्'); return; }
+        if (toNum(v.disc) > linesTotal(lines)) { toast('⚠️ छुट रकम जम्माभन्दा बढी भयो'); return; }
         const short = lines.filter(l => stockOf(l.item) + (old ? ((old.lines.find(o => o.item === l.item) || {}).qty || 0) : 0) - l.qty < -0.0001);
         if (short.length && !(await ask('⚠️ स्टक पुगेन: ' + short.map(l => itemName(l.item)).join(', ') + '। फेरि पनि सेभ गर्ने?', false))) return;
         let rec;
-        if (old) { rec = Object.assign(old, { date: v.date, party: v.party, lines, vehicle: v.vehicle.trim(), driver: v.driver, recv: r2(toNum(v.recv)), note: v.note.trim(), total: linesTotal(lines) }); if (BS.fyOf(v.date) !== old.fy) Object.assign(rec, nextChalanNo(v.date)); }
-        else rec = Object.assign({ id: 'c' + uid(), dev: devId(), made: new Date().toISOString() }, nextChalanNo(v.date), { date: v.date, party: v.party, lines, vehicle: v.vehicle.trim(), driver: v.driver, recv: r2(toNum(v.recv)), note: v.note.trim(), total: linesTotal(lines) });
-        saveRec('chalans', rec);
+        if (old) { rec = Object.assign(clone(old), { date: v.date, party: v.party, lines, vehicle: v.vehicle.trim(), driver: v.driver, recv: r2(toNum(v.recv)), note: v.note.trim(), addr: v.addr.trim(), contact: v.contact.trim(), from: v.from, dest: v.dest.trim(), disc: r2(toNum(v.disc)), total: r2(linesTotal(lines) - toNum(v.disc)) }); if (BS.fyOf(v.date) !== old.fy) Object.assign(rec, nextChalanNo(v.date)); }
+        else rec = Object.assign({ id: 'c' + uid(), dlv: 1, dev: devId(), made: new Date().toISOString() }, nextChalanNo(v.date), { date: v.date, party: v.party, lines, vehicle: v.vehicle.trim(), driver: v.driver, recv: r2(toNum(v.recv)), note: v.note.trim(), addr: v.addr.trim(), contact: v.contact.trim(), from: v.from, dest: v.dest.trim(), disc: r2(toNum(v.disc)), total: r2(linesTotal(lines) - toNum(v.disc)) });
+        if (!(await saveTx('chalans', rec))) return;
         toast('✔ चलान नं. ' + chalanNo(rec) + ' सेभ भयो');
+        const pp = byId('parties', rec.party); if (pp && lvl() <= 3 && ((rec.contact && !pp.phone) || (rec.addr && !pp.addr))) saveRec('parties', Object.assign(clone(pp), { phone: pp.phone || rec.contact, addr: pp.addr || rec.addr }));
         history.replaceState(null, '', '#/chview/' + rec.id); render();
         if (share) showDoc(chalanSpec(rec), 'Chalan-' + rec.fy + '-' + rec.no, chalanShareText(rec));
       };
       $('#save').onclick = () => save(true); $('#save2').onclick = () => save(false);
-      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('चलान नं. ' + chalanNo(old) + ' मेटाउने?')) { delRec('chalans', old.id); toast('मेटाइयो'); history.back(); } };
+      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('चलान नं. ' + chalanNo(old) + ' मेटाउने?')) { if (await delTx('chalans', old.id)) history.back(); } };
     },
   };
 };
@@ -147,7 +129,7 @@ function quickParty(type, done) {
 }
 R.chview = id => {
   const c = byId('chalans', id); if (!c) return { title: 'चलान', html: '<div class="empty">चलान भेटिएन (मेटाइएको हुन सक्छ)</div>' };
-  const sp = chalanSpec(c);
+  const sp = chalanSpec(c), ps = payStatus(c.party)[c.id], dl = delivered(c), ed = canEdit(c);
   return {
     title: '🧾 चलान नं. ' + chalanNo(c),
     html: '<div class="card"><div class="amtbox"><span>' + esc(partyName(c.party)) + '<br><small>' + bsLabel(c.date, true) + '</small></span><b>' + money(c.total) + '</b></div>' +
@@ -155,26 +137,32 @@ R.chview = id => {
       sp.table.rows.map(r => '<tr><td>' + esc(r[1]) + '</td><td class="n">' + r[2] + ' ' + esc(r[3]) + '</td><td class="n">' + r[4] + '</td><td class="n">' + r[5] + '</td></tr>').join('') + '</tbody></table>' +
       sp.after.map(a => '<div class="kv ' + (a[2] ? 'strong' : '') + '"><span>' + a[0] + '</span><b>' + a[1] + '</b></div>').join('') +
       (c.vehicle || c.driver ? '<p class="help">🚚 ' + esc([c.vehicle, c.driver ? staffName(c.driver) : ''].filter(Boolean).join(' / ')) + '</p>' : '') +
-      (c.note ? '<p class="help">📝 ' + esc(c.note) + '</p>' : '') + '<p class="help">✍️ ' + esc(c.by || '') + '</p></div>' +
+      (c.addr || c.contact ? '<p class="help">📍 ' + esc([c.addr, c.contact].filter(Boolean).join(' · ')) + '</p>' : '') + (c.from || c.dest ? '<p class="help">🏬 ' + esc(unitName(c.from) || '—') + ' → ' + esc(c.dest || partyName(c.party)) + '</p>' : '') + (c.note ? '<p class="help">📝 ' + esc(c.note) + '</p>' : '') +
+      '<div class="kv"><span>भुक्तानी अवस्था</span><b>' + (ps ? PAYST[ps.st] + (ps.due > 0 ? ' ' + money(ps.due) : '') : '—') + '</b></div>' +
+      '<div class="kv"><span>🚚 माल</span><b>' + (dl ? '✔ पुग्यो · ' + bsLabel(dl.date) : 'बाटोमा / पठाइएको') + '</b></div></div>' +
+      (!dl && !NOT_COUNTED.includes(stOf(c)) ? '<button class="btn blue" id="dlv">✔ माल पुग्यो (डेलिभरी भयो)</button>' : '') +
       '<button class="btn big green" id="sh">📤 WhatsApp / Messenger मा पठाउनुहोस्</button>' +
-      '<div class="row2"><a class="btn blue" href="#/chalan/' + c.id + '">✏️ सच्याउने</a><a class="btn grey" href="#/chalan/new?date=' + c.date + '">➕ अर्को चलान</a></div>' +
-      '<a class="btn grey" href="#/party/' + c.party + '">📒 ' + esc(partyName(c.party)) + ' को खाता</a>',
-    after() { $('#sh').onclick = () => showDoc(chalanSpec(c), 'Chalan-' + c.fy + '-' + c.no, chalanShareText(c)); },
+      '<div class="row2">' + (ed ? '<a class="btn blue" href="#/chalan/' + c.id + '">✏️ सच्याउने</a>' : '<span class="btn grey">🔒 स्वीकृत</span>') + '<a class="btn grey" href="#/chalan/new?date=' + c.date + '">➕ अर्को चलान</a></div>' +
+      '<a class="btn grey" href="#/party/' + c.party + '">📒 ' + esc(partyName(c.party)) + ' को खाता</a>' + stBox('chalans', c),
+    after() { const db = $('#dlv'); if (db) db.onclick = () => { saveRec('acks', { id: 'dl_' + c.id, kind: 'dlv', date: BS.today(), uid: myId() }); toast('✔ भयो'); render(); }; $('#sh').onclick = () => showDoc(chalanSpec(c), 'Chalan-' + c.fy + '-' + c.no, chalanShareText(c)); },
   };
 };
 R.chalans = (a, q) => {
   const [from, to] = getRange(q); const pf = q.party || '';
-  const list = live('chalans').filter(c => inRange(c.date, from, to) && (!pf || c.party === pf)).sort(byDate).reverse();
-  const tot = list.reduce((s, c) => s + c.total, 0);
+  const sq = (q.s || '').trim().toLowerCase();
+  const list = live('chalans').filter(c => (sq || q.dl || inRange(c.date, from, to)) && (!pf || c.party === pf) && (!q.dl || (c.dlv && !delivered(c) && cnt('chalans').includes(c))) && (!sq || (c.no + ' ' + chalanNo(c) + ' ' + c.date + ' ' + partyName(c.party) + ' ' + (c.vehicle || '')).toLowerCase().includes(sq.replace(/[०-९]/g, d => DEV.indexOf(d))) || chalanNo(c).includes(sq))).sort(byDate).reverse();
+  const tot = list.filter(c => !NOT_COUNTED.includes(stOf(c))).reduce((s, c) => s + c.total, 0);
   return {
     title: '📋 चलान सूची',
-    html: rangeBar(from, to, 'chalans') +
+    html: rangeBar(from, to, 'chalans') + (q.dl ? '<div class="alert orange">🚚 पुगेको पुष्टि नभएका चलान</div>' : '') +
+      '<div class="card ctl">' + fld('🔍 चलान नं., नाम, मिति वा गाडी नं. खोज्ने', '<input class="inp" id="srch" type="search" value="' + esc(q.s || '') + '">') + '</div>' +
       '<div class="card ctl">' + selIn('pf', 'सेन्टर', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
       '<div class="amtbox"><span>' + nd(list.length) + ' चलान</span><b>' + money(tot) + '</b></div>' +
-      (list.length ? list.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + bsLabel(c.date) + ' · ' + (c.lines || []).map(l => esc(itemName(l.item)) + ' ' + num(l.qty)).join(', ') + '</small>', money(c.total, false))).join('') : '<div class="empty">यो मितिमा चलान छैन</div>') +
+      (list.length ? list.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + (delivered(c) ? '✔ ' : '') + bsLabel(c.date) + ' · ' + (c.lines || []).map(l => esc(itemName(l.item)) + ' ' + num(l.qty)).join(', ') + '</small>', money(c.total, false) + stMini(c))).join('') : '<div class="empty">यो मितिमा चलान छैन</div>') +
       (list.length ? '<button class="btn blue" id="sh">📤 सूची फोटो बनाएर पठाउने</button>' : '') +
       '<a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
     after() {
+      $('#srch').onchange = e => go('#/chalans?from=' + from + '&to=' + to + '&s=' + encodeURIComponent(e.target.value.trim()));
       bindRange('chalans', pf ? '&party=' + pf : '');
       $('select[name=pf]').onchange = e => go('#/chalans?from=' + from + '&to=' + to + (e.target.value ? '&party=' + e.target.value : ''));
       const sh = $('#sh'); if (sh) sh.onclick = () => showDoc({
@@ -198,21 +186,28 @@ R.purchase = (id, q) => {
       txtIn('bill', '🧾 बिल नं.', p.bill) +
       '<div class="lb">📦 आएको सामान, परिमाण र खरिद दर</div>' + linesBox(p.lines, 'buyRate', true) +
       '<div class="amtbox"><span>जम्मा रकम</span><b id="tot">' + money(0) + '</b></div>' +
-      numIn('paid', '💸 अहिले तिरेको रकम', p.paid ? nd(p.paid) : '') + txtIn('note', '📝 कैफियत', p.note) +
+      '<details class="card more" ' + (landedExtras(p) || (p.cur && p.cur !== 'NPR') || p.country ? 'open' : '') + '><summary>🌍 आयात / भन्सार / ढुवानी खर्च</summary>' +
+      '<div class="row2">' + txtIn('country', 'कुन देशबाट', p.country) + txtIn('chno', 'सप्लायरको चलान नं.', p.chno) + selIn('cur', 'मुद्रा', [{ v: 'NPR', label: 'NPR (रु.)' }, { v: 'INR', label: 'INR (भारु)' }, { v: 'USD', label: 'USD' }, { v: 'CNY', label: 'CNY' }], p.cur || 'NPR') + numIn('fx', 'विनिमय दर (१ = रु. ?)', p.fx ? nd(p.fx) : '') +
+      numIn('customs', 'भन्सार महसुल (रु.)', p.customs ? nd(p.customs) : '') + numIn('trans', 'ढुवानी खर्च (रु.)', p.trans ? nd(p.trans) : '') + numIn('load', 'लोड / अनलोड (रु.)', p.load ? nd(p.load) : '') + numIn('otherx', 'अन्य आयात खर्च (रु.)', p.otherx ? nd(p.otherx) : '') + '</div></details>' +
+      '<div class="card" id="lnd"></div>' + selIn('wh', '🏬 कुन गोदाममा राख्ने', unitsOf('wh').map(w => ({ v: w.id, label: w.name })), p.wh) +
+      numIn('paid', '💸 सप्लायरलाई अहिले तिरेको रकम (रु.)', p.paid ? nd(p.paid) : '') + choice('pmode', [{ v: 'cash', label: '💵 नगद' }, { v: 'bank', label: '🏦 बैंक' }], p.pmode || 'cash', 'two') + photosField(p.photos) + txtIn('note', '📝 कैफियत', p.note) +
       '<button class="btn big green" id="save">💾 सेभ गर्नुहोस्</button>' + (old ? '<button class="btn red" id="del">🗑️ मेटाउनुहोस्</button>' : '') + '</form>' +
-      '<a class="btn grey" href="#/purchases">📋 खरिद सूची</a>',
+      (old ? stBox('purchases', old) : '') + '<a class="btn grey" href="#/purchases">📋 खरिद सूची</a>',
     after() {
-      bindLines(t => { $('#tot').textContent = money(t); });
+      const read = () => { const v = vals($('#f')), n = k => r2(toNum(v[k])); return { date: v.date, party: v.party, bill: v.bill.trim(), lines: readLines(), country: v.country.trim(), chno: v.chno.trim(), cur: v.cur, fx: v.cur === 'NPR' ? '' : toNum(v.fx) || '', customs: n('customs'), trans: n('trans'), load: n('load'), otherx: n('otherx'), wh: v.wh || '', pmode: v.pmode, paid: n('paid'), photos: readPhotos(), note: v.note.trim() }; };
+      const upd = () => { const r = read(), l = landed(r); $('#tot').textContent = money(l.purchase); $('#lnd').innerHTML = l.lines.length ? '<div class="lb">📐 गोदाम पुग्दाको लागत</div><div class="kv"><span>खरिद मूल्य</span><b>' + money(l.purchase) + '</b></div><div class="kv"><span>भन्सार + ढुवानी + लोड + अन्य</span><b>' + money(l.extras) + '</b></div><div class="kv strong"><span>जम्मा लागत</span><b>' + money(l.total) + '</b></div>' + l.lines.map(x => '<div class="kv"><span>' + esc(itemName(x.item)) + '</span><b>' + money(x.rate) + ' / ' + esc(itemUnit(x.item)) + (x.perKg ? ' · ' + money(x.perKg) + ' / केजी' : '') + '</b></div>').join('') : ''; };
+      bindLines(upd); $('#f').addEventListener('input', upd); $('#f').addEventListener('change', upd); bindPhotos(); upd();
       $('#newp').onclick = () => quickParty('supplier', s => go('#/purchase/' + (old ? old.id : 'new') + '?party=' + s.id + '&date=' + vals($('#f')).date));
-      $('#save').onclick = () => {
-        const v = vals($('#f')); const lines = readLines();
+      $('#save').onclick = async () => {
+        const v = read(), lines = v.lines;
         if (!lines.length) { toast('⚠️ कम्तीमा एउटा सामानको परिमाण लेख्नुहोस्'); return; }
-        const rec = Object.assign(old || { id: 'b' + uid() }, { date: v.date, party: v.party, bill: v.bill.trim(), lines, paid: r2(toNum(v.paid)), note: v.note.trim(), total: linesTotal(lines) });
-        saveRec('purchases', rec);
-        lines.forEach(l => { const it = byId('items', l.item); if (it && l.rate && +it.buyRate !== l.rate) { it.buyRate = l.rate; saveRec('items', it); } });
+        if (v.cur !== 'NPR' && !v.fx) { toast('⚠️ विनिमय दर लेख्नुहोस्'); return; }
+        const rec = Object.assign(old ? clone(old) : { id: 'b' + uid() }, v, { total: landed(v).purchase });
+        if (!(await saveTx('purchases', rec))) return;
+        if (lvl() <= 2) lines.forEach(l => { const it0 = byId('items', l.item), it = it0 && clone(it0); const nr = r2(l.rate * fxOf(v)); if (it && l.rate && +it.buyRate !== nr) { it.buyRate = nr; saveRec('items', it); } });
         toast('✔ स्टक थपियो'); go('#/stock');
       };
-      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('यो खरिद मेटाउने?')) { delRec('purchases', old.id); history.back(); } };
+      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('यो खरिद मेटाउने?')) { if (await delTx('purchases', old.id)) history.back(); } };
     },
   };
 };
@@ -222,7 +217,7 @@ R.purchases = (a, q) => {
   return {
     title: '📋 खरिद सूची',
     html: rangeBar(from, to, 'purchases') + '<div class="amtbox"><span>' + nd(list.length) + ' पटक</span><b>' + money(list.reduce((s, p) => s + p.total, 0)) + '</b></div>' +
-      (list.length ? list.map(p => listRow('#/purchase/' + p.id, '📥', '<b>' + esc(p.party ? partyName(p.party) : 'सप्लायर नलेखिएको') + (p.bill ? ' · बिल ' + nd(p.bill) : '') + '</b><small>' + bsLabel(p.date) + ' · ' + p.lines.map(l => esc(itemName(l.item)) + ' ' + num(l.qty)).join(', ') + '</small>', money(p.total, false))).join('') : '<div class="empty">खरिद छैन</div>') +
+      (list.length ? list.map(p => listRow('#/purchase/' + p.id, '📥', '<b>' + esc(p.party ? partyName(p.party) : 'सप्लायर नलेखिएको') + (p.bill ? ' · बिल ' + nd(p.bill) : '') + '</b><small>' + bsLabel(p.date) + ' · ' + p.lines.map(l => esc(itemName(l.item)) + ' ' + num(l.qty)).join(', ') + '</small>', money(p.total, false) + (landedExtras(p) ? '<small>लागत ' + money(landed(p).total, false) + '</small>' : '') + stMini(p))).join('') : '<div class="empty">खरिद छैन</div>') +
       '<a class="btn big green" href="#/purchase/new">➕ नयाँ खरिद</a>',
     after() { bindRange('purchases'); },
   };
@@ -236,7 +231,7 @@ R.stock = () => {
     title: '📦 स्टक',
     html: '<div class="row2"><a class="btn green" href="#/purchase/new">📥 आम्दानी</a><a class="btn blue" href="#/adjust/new">🔄 फिर्ता/मिलान</a></div>' +
       rows.map(it => { const s = stockOf(it.id); const low = it.minQty !== '' && toNum(it.minQty) > 0 && s <= toNum(it.minQty);
-        return listRow('#/item/' + it.id, '📦', '<b>' + esc(it.name) + '</b><small>बिक्री दर: ' + (it.saleRate ? money(it.saleRate) : '—') + ' / ' + esc(it.unit || '') + '</small>', '<span class="' + (s < 0 || low ? 'neg' : 'pos') + '">' + num(s) + '</span><small>' + esc(it.unit || '') + (low ? ' ⚠️' : '') + '</small>');
+        return listRow('#/item/' + it.id, isFG(it) ? '🏭' : '📦', '<b>' + esc(it.name) + '</b><small>बिक्री दर: ' + (it.saleRate ? money(it.saleRate) : '—') + ' / ' + esc(it.unit || '') + '</small>', '<span class="' + (s < 0 || low ? 'neg' : 'pos') + '">' + num(s) + '</span><small>' + esc(it.unit || '') + (low ? ' ⚠️' : '') + '</small>');
       }).join('') +
       '<button class="btn blue" id="sh">📤 स्टक रिपोर्ट पठाउने</button>' +
       '<div class="row2"><a class="btn grey" href="#/items">⚙️ सामानहरू मिलाउने</a><a class="btn grey" href="#/rstock">📊 स्टक रिपोर्ट</a></div>',
@@ -249,10 +244,10 @@ R.item = (id, q) => {
   let bal = toNum(it.opening); const rows = [];
   movements(id).forEach(m => { if (m.date < from) bal += m.qty; else if (m.date <= to) rows.push(m); });
   const open = r3(bal);
-  const href = m => m.kind === 'in' ? '#/purchase/' + m.ref.id : m.kind === 'out' ? '#/chview/' + m.ref.id : '#/adjust/' + m.ref.id;
+  const href = m => m.kind === 'in' ? '#/purchase/' + m.ref.id : m.kind === 'made' || m.kind === 'used' ? '#/prod/' + m.ref.id : m.kind === 'out' ? '#/chview/' + m.ref.id : '#/adjust/' + m.ref.id;
   return {
     title: '📦 ' + esc(it.name),
-    html: '<div class="amtbox"><span>हालको स्टक</span><b>' + num(stockOf(id)) + ' ' + esc(it.unit || '') + '</b></div>' + rangeBar(from, to, 'item/' + id) +
+    html: '<div class="amtbox"><span>हालको स्टक</span><b>' + num(stockOf(id)) + ' ' + esc(it.unit || '') + (kgPer(it) && it.unit !== 'केजी' ? ' <small>(' + num(stockOf(id) * kgPer(it)) + ' केजी)</small>' : '') + '</b></div>' + '<div class="amtbox"><span>लागत प्रति ' + esc(it.unit || '') + '</span><b>' + money(itemCost(id)) + '</b></div>' + rangeBar(from, to, 'item/' + id) +
       '<table class="tbl"><thead><tr><th>मिति</th><th>विवरण</th><th class="n">आम्दानी</th><th class="n">खर्च</th><th class="n">बाँकी</th></tr></thead><tbody>' +
       '<tr class="tot"><td></td><td>सुरुको मौज्दात</td><td></td><td></td><td class="n">' + num(open) + '</td></tr>' +
       rows.map(m => { bal += m.qty; return '<tr class="tap" onclick="go(\'' + href(m) + '\')"><td>' + bsShort(m.date) + '</td><td>' + esc(m.text) + '</td><td class="n">' + (m.qty > 0 ? num(m.qty) : '') + '</td><td class="n">' + (m.qty < 0 ? num(-m.qty) : '') + '</td><td class="n">' + num(bal) + '</td></tr>'; }).join('') +
@@ -264,19 +259,22 @@ R.items = () => ({
   title: '⚙️ सामानहरू',
   html: '<p class="help">यहाँ सामानको नाम, एकाइ (बोरा/केजी/प्याकेट), दर र सुरुको स्टक मिलाउनुहोस्।</p>' +
     allItems().map(it => listRow('#/itemedit/' + it.id, nd(it.order || ''), '<b>' + esc(it.name) + '</b><small>एकाइ: ' + esc(it.unit || '—') + ' · खरिद ' + (it.buyRate ? money(it.buyRate) : '—') + ' · बिक्री ' + (it.saleRate ? money(it.saleRate) : '—') + '</small>', '', it.active === false ? 'off' : '')).join('') +
-    '<a class="btn big green" href="#/itemedit/new">➕ नयाँ सामान</a>',
+    '<a class="btn big green" href="#/itemedit/new">➕ नयाँ सामान</a><a class="btn blue" href="#/itemedit/new?kind=fg">🏭 नयाँ उत्पादन (दाना/पिठो जस्तै)</a>',
 });
-R.itemedit = id => {
+R.itemedit = (id, q) => {
   const it = id && id !== 'new' ? byId('items', id) : null;
-  const v = it || { name: '', unit: 'बोरा', buyRate: '', saleRate: '', opening: '', minQty: '', order: live('items').length + 1, active: true };
+  const v = it || { kind: q && q.kind === 'fg' ? 'fg' : '', name: '', unit: 'बोरा', boraKg: S.settings.boraKg || 50, buyRate: '', saleRate: '', opening: '', minQty: '', order: live('items').length + 1, active: true };
   const units = ['बोरा', 'केजी', 'प्याकेट', 'क्विन्टल', 'थान', 'लिटर'];
   return {
     title: it ? '✏️ ' + esc(it.name) : '➕ नयाँ सामान',
-    html: '<form id="f" class="card" onsubmit="return false">' + txtIn('name', 'सामानको नाम', v.name) +
+    html: '<form id="f" class="card" onsubmit="return false">' + txtIn('name', 'सामानको नाम', v.name) + '<div class="row2">' + txtIn('code', 'कोड', v.code) + txtIn('cat', 'वर्ग (जस्तै: अन्न, खनिज)', v.cat) + '</div>' +
       '<div class="lb">एकाइ</div>' + choice('unitc', units.map(u => ({ v: u, label: u })).concat([{ v: '__', label: 'अरू…' }]), units.includes(v.unit) ? v.unit : '__', 'wrap') +
       '<div id="uo" ' + (units.includes(v.unit) ? 'hidden' : '') + '>' + txtIn('unito', 'अरू एकाइ', units.includes(v.unit) ? '' : v.unit) + '</div>' +
       '<div class="row2">' + numIn('buyRate', 'खरिद दर (प्रति एकाइ)', v.buyRate ? nd(v.buyRate) : '') + numIn('saleRate', 'बिक्री दर (प्रति एकाइ)', v.saleRate ? nd(v.saleRate) : '') + '</div>' +
       '<div class="row2">' + numIn('opening', 'सुरुको स्टक', v.opening ? nd(v.opening) : '') + numIn('minQty', 'कम भए चेतावनी', v.minQty ? nd(v.minQty) : '') + '</div>' +
+      (isFG(v) ? '<div class="lb">🏭 उत्पादनको विवरण</div><div class="row2">' + numIn('boraKg', '१ बोरामा कति केजी', nd(v.boraKg || 50)) + numIn('target', '🎯 दैनिक लक्ष्य (बोरा)', v.target ? nd(v.target) : '') + numIn('prodRate', 'उत्पादन क्षमता (केजी प्रति घण्टा)', v.prodRate ? nd(v.prodRate) : '') + '</div>' +
+        '<div class="lb">🧪 १ बोरा बनाउन लाग्ने कच्चा पदार्थ</div><div class="bom">' + live('items').filter(i => i.id !== v.id && i.active !== false).sort((a, b) => (isFG(a) ? 1 : 0) - (isFG(b) ? 1 : 0) || sortOrder(a, b)).map(i => '<label class="prow"><span class="pn">' + esc(i.name) + ' <small>' + esc(i.unit) + '</small></span><input class="inp num" inputmode="decimal" data-bom="' + i.id + '" value="' + esc(((v.bom || []).find(b => b.item === i.id) || {}).qty ? nd(v.bom.find(b => b.item === i.id).qty) : '') + '"></label>').join('') + '</div>'
+        : numIn('kgPer', '१ एकाइमा कति केजी (केजी बाहेक)', v.kgPer ? nd(v.kgPer) : '')) +
       numIn('order', 'क्रम (सूचीमा कति नम्बरमा)', nd(v.order || '')) +
       '<label class="check"><input type="checkbox" name="active" ' + (v.active !== false ? 'checked' : '') + '> चालु (सूचीमा देखाउने)</label>' +
       '<button class="btn big green" id="save">💾 सेभ</button>' + (it ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>',
@@ -285,7 +283,8 @@ R.itemedit = id => {
       $('#save').onclick = () => {
         const f = vals($('#f')); if (!f.name.trim()) { toast('नाम लेख्नुहोस्'); return; }
         const unit = f.unitc === '__' ? f.unito.trim() : f.unitc;
-        saveRec('items', Object.assign(it || { id: 'i' + uid() }, { name: f.name.trim(), unit, buyRate: toNum(f.buyRate) || '', saleRate: toNum(f.saleRate) || '', opening: toNum(f.opening), minQty: toNum(f.minQty) || '', order: toNum(f.order) || 99, active: f.active }));
+        saveRec('items', Object.assign(it ? clone(it) : { id: 'i' + uid() }, { name: f.name.trim(), unit, buyRate: toNum(f.buyRate) || '', saleRate: toNum(f.saleRate) || '', opening: toNum(f.opening), minQty: toNum(f.minQty) || '', order: toNum(f.order) || 99, active: f.active, code: f.code.trim(), cat: f.cat.trim() },
+          isFG(v) ? { kind: 'fg', boraKg: toNum(f.boraKg) || 50, target: toNum(f.target) || '', prodRate: toNum(f.prodRate) || '', bom: $$('[data-bom]').map(i => ({ item: i.dataset.bom, qty: toNum(i.value) })).filter(b => b.qty > 0) } : { kgPer: toNum(f.kgPer) || '' }));
         toast('✔ सेभ भयो'); history.back();
       };
       const d = $('#del'); if (d) d.onclick = async () => {
@@ -309,7 +308,7 @@ R.adjust = (id, q) => {
       '<div id="rp">' + selIn('party', '🏪 कुन सेन्टरबाट फिर्ता?', [{ v: '', label: '— छान्नुहोस् —' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), a.party) +
       numIn('amount', '💰 खातामा घटाउने रकम (फिर्ता मूल्य)', a.amount ? nd(a.amount) : '') + '</div>' +
       txtIn('note', '📝 कारण / कैफियत', a.note) +
-      '<button class="btn big green" id="save">💾 सेभ</button>' + (old ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>',
+      '<button class="btn big green" id="save">💾 सेभ</button>' + (old ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>' + (old ? stBox('adjusts', old) : lvl() > 2 ? '<p class="help">फिर्ता / समायोजन व्यवस्थापनले स्वीकृत गरेपछि मात्र स्टकमा मिल्छ।</p>' : ''),
     after() {
       const f = $('#f');
       const upd = e => {
@@ -317,14 +316,14 @@ R.adjust = (id, q) => {
         if (v.type === 'ret' && e && (e.target.name === 'qty' || e.target.name === 'item')) { const it = anyId('items', v.item); if (it && it.saleRate) f.amount.value = nd(r2(toNum(v.qty) * it.saleRate)); }
       };
       f.addEventListener('change', upd); f.addEventListener('input', upd); upd();
-      $('#save').onclick = () => {
+      $('#save').onclick = async () => {
         const v = vals(f); const qty = r3(toNum(v.qty));
         if (!(qty > 0)) { toast('परिमाण लेख्नुहोस्'); return; }
         if (v.type === 'ret' && !v.party) { toast('कुन सेन्टरबाट फिर्ता छान्नुहोस्'); return; }
-        saveRec('adjusts', Object.assign(old || { id: 'a' + uid() }, { date: v.date, type: v.type, item: v.item, qty, party: v.type === 'ret' ? v.party : '', amount: v.type === 'ret' ? r2(toNum(v.amount)) : 0, note: v.note.trim() }));
+        if (!(await saveTx('adjusts', Object.assign(old ? clone(old) : { id: 'a' + uid() }, { date: v.date, type: v.type, item: v.item, qty, party: v.type === 'ret' ? v.party : '', amount: v.type === 'ret' ? r2(toNum(v.amount)) : 0, note: v.note.trim() })))) return;
         toast('✔ सेभ भयो'); go('#/stock');
       };
-      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('मेटाउने?')) { delRec('adjusts', old.id); history.back(); } };
+      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('मेटाउने?')) { if (await delTx('adjusts', old.id)) history.back(); } };
     },
   };
 };

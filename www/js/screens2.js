@@ -65,7 +65,7 @@ R.partyedit = id => {
       $('#save').onclick = () => {
         const f = vals($('#f')); if (!f.name.trim()) { toast('नाम लेख्नुहोस्'); return; }
         const op = r2(toNum(f.opening)) * (f.odir === 'p' ? -1 : 1);
-        saveRec('parties', Object.assign(p || { id: 'p' + uid() }, { name: f.name.trim(), type: f.type, phone: f.phone.trim(), opening: op, order: toNum(f.order) || 99, active: f.active }));
+        saveRec('parties', Object.assign(p ? clone(p) : { id: 'p' + uid() }, { name: f.name.trim(), type: f.type, phone: f.phone.trim(), opening: op, order: toNum(f.order) || 99, active: f.active }));
         toast('✔ सेभ भयो'); history.back();
       };
       const d = $('#del'); if (d) d.onclick = async () => {
@@ -89,15 +89,15 @@ R.pay = (id, q) => {
       choice('mode', [{ v: 'cash', icon: '💵', label: 'नगद' }, { v: 'bank', icon: '🏦', label: 'बैंक' }], v.mode, 'two') +
       txtIn('note', '📝 कैफियत (रसिद नं. आदि)', v.note) +
       '<button class="btn big green" id="save">💾 सेभ</button>' + (old ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>' +
-      '<a class="btn grey" href="#/payments">📋 रकम कारोबार सूची</a>',
+      (old ? stBox('payments', old) : '') + '<a class="btn grey" href="#/payments">📋 रकम कारोबार सूची</a>',
     after() {
-      $('#save').onclick = () => {
+      $('#save').onclick = async () => {
         const f = vals($('#f')); const amt = r2(toNum(f.amount));
         if (!f.party) { toast('कोसँग छान्नुहोस्'); return; } if (!(amt > 0)) { toast('रकम लेख्नुहोस्'); return; }
-        saveRec('payments', Object.assign(old || { id: 'y' + uid() }, { date: f.date, party: f.party, dir: f.dir, amount: amt, mode: f.mode, note: f.note.trim() }));
+        if (!(await saveTx('payments', Object.assign(old ? clone(old) : { id: 'y' + uid() }, { date: f.date, party: f.party, dir: f.dir, amount: amt, mode: f.mode, note: f.note.trim() })))) return;
         toast('✔ सेभ भयो'); go('#/party/' + f.party);
       };
-      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('मेटाउने?')) { delRec('payments', old.id); history.back(); } };
+      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('मेटाउने?')) { if (await delTx('payments', old.id)) history.back(); } };
     },
   };
 };
@@ -134,16 +134,18 @@ R.sedit = id => {
   return {
     title: s ? '✏️ ' + esc(s.name) : '➕ नयाँ कर्मचारी',
     html: '<form id="f" class="card" onsubmit="return false">' + txtIn('name', '👤 नाम', v.name) + txtIn('phone', '📞 फोन', v.phone, 'inputmode="tel"') + txtIn('post', '🏷️ पद / काम (जस्तै: ड्राइभर, गोदामे)', v.post) +
+      '<div class="row2">' + txtIn('code', '🆔 कर्मचारी नं.', v.code) + selIn('dept', '🏢 विभाग', [{ v: '', label: '—' }].concat(unitsOf('dept').map(d => ({ v: d.id, label: d.name }))), v.dept) + '</div>' +
       dateField('join', v.join || BS.today(), '📅 काम सुरु मिति') +
       '<label class="check"><input type="checkbox" name="hasLeft" ' + (v.left ? 'checked' : '') + '> काम छोडिसकेको</label><div id="lf" ' + (v.left ? '' : 'hidden') + '>' + dateField('left', v.left || BS.today(), '📅 काम छोडेको मिति') + '</div>' +
       '<div class="lb">तलब कसरी?</div>' + choice('payType', [{ v: 'month', label: 'मासिक तलब' }, { v: 'day', label: 'दैनिक ज्याला' }], v.payType || 'month', 'two') +
-      numIn('salary', 'तलब / ज्याला रकम', v.salary ? nd(v.salary) : '') + numIn('opening', 'पुरानो दिन बाँकी तलब (भए)', v.opening ? nd(v.opening) : '') +
+      numIn('salary', 'तलब / ज्याला रकम', v.salary ? nd(v.salary) : '') + numIn('otRate', 'ओभरटाइम दर प्रति घण्टा (खाली = आफैं)', v.otRate ? nd(v.otRate) : '') + numIn('opening', 'पुरानो दिन बाँकी तलब (भए)', v.opening ? nd(v.opening) : '') +
+      '<label class="check"><input type="checkbox" name="inCost" ' + (v.inCost !== false ? 'checked' : '') + '> यसको तलब दाना उत्पादनको लागतमा जोड्ने</label>' +
       '<button class="btn big green" id="save">💾 सेभ</button>' + (s ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>',
     after() {
       $('input[name=hasLeft]').onchange = e => { $('#lf').hidden = !e.target.checked; };
       $('#save').onclick = () => {
         const f = vals($('#f')); if (!f.name.trim()) { toast('नाम लेख्नुहोस्'); return; }
-        saveRec('staff', Object.assign(s || { id: 's' + uid() }, { name: f.name.trim(), phone: f.phone.trim(), post: f.post.trim(), join: f.join, payType: f.payType, salary: r2(toNum(f.salary)), opening: r2(toNum(f.opening)), order: s ? s.order : live('staff').length + 1, left: f.hasLeft ? f.left : '', active: !f.hasLeft }));
+        saveRec('staff', Object.assign(s ? clone(s) : { id: 's' + uid() }, { name: f.name.trim(), phone: f.phone.trim(), post: f.post.trim(), code: f.code.trim(), dept: f.dept, otRate: toNum(f.otRate) || '', inCost: f.inCost, join: f.join, payType: f.payType, salary: r2(toNum(f.salary)), opening: r2(toNum(f.opening)), order: s ? s.order : live('staff').length + 1, left: f.hasLeft ? f.left : '', active: !f.hasLeft }));
         toast('✔ सेभ भयो'); history.back();
       };
       const d = $('#del'); if (d) d.onclick = async () => {
@@ -159,7 +161,7 @@ R.sview = (id, q) => {
   const sm = salaryMonth(s, y, m);
   const pays = live('staffpay').filter(p => p.staff === id).sort(byDate).reverse().slice(0, 30);
   const works = live('work').filter(w => w.staff === id).sort(byDate).reverse().slice(0, 20);
-  const drives = live('chalans').filter(c => c.driver === id && c.date.slice(0, 7) === BS.str(y, m, 1).slice(0, 7)).sort(byDate);
+  const drives = cnt('chalans').filter(c => c.driver === id && c.date.slice(0, 7) === BS.str(y, m, 1).slice(0, 7)).sort(byDate);
   let grid = '<div class="cal-grid">' + WEEK.map((w, i) => '<div class="cal-h ' + (i === 6 ? 'sat' : '') + '">' + w + '</div>').join('');
   for (let i = 0; i < BS.weekday(BS.str(y, m, 1)); i++) grid += '<div></div>';
   for (let d = 1; d <= BS.dim(y, m); d++) { const ds = BS.str(y, m, d), a = attOf(id, ds); grid += '<div class="cal-d att ' + (a ? ATT[a].cls : '') + (ds === td ? ' today' : '') + '"><b>' + nd(d) + '</b><small>' + (a ? ATT[a].short : '') + '</small></div>'; }
@@ -168,10 +170,10 @@ R.sview = (id, q) => {
     title: '👷 ' + esc(s.name),
     html: '<div class="card"><div class="kv"><span>पद</span><b>' + esc(s.post || '—') + '</b></div><div class="kv"><span>' + (s.payType === 'day' ? 'दैनिक ज्याला' : 'मासिक तलब') + '</span><b>' + money(s.salary || 0) + '</b></div><div class="kv strong"><span>हालसम्म दिनुपर्ने</span><b>' + money(staffDue(s)) + '</b></div></div>' +
       monthPicker(y, m) + grid +
-      '<div class="card"><div class="kv"><span>उपस्थित / आधा / बिदा / अनुपस्थित</span><b>' + nd(sm.c.P) + ' / ' + nd(sm.c.H) + ' / ' + nd(sm.c.L) + ' / ' + nd(sm.c.A) + '</b></div><div class="kv"><span>यो महिनाको कमाइ</span><b>' + money(sm.earned) + '</b></div><div class="kv"><span>एडभान्स</span><b>' + money(sm.adv) + '</b></div><div class="kv"><span>तलब दिएको</span><b>' + money(sm.paid) + '</b></div></div>' +
+      '<div class="card"><div class="kv"><span>उपस्थित / आधा / बिदा / अनुपस्थित</span><b>' + nd(sm.c.P) + ' / ' + nd(sm.c.H) + ' / ' + nd(sm.c.L) + ' / ' + nd(sm.c.A) + '</b></div><div class="kv"><span>यो महिनाको कमाइ</span><b>' + money(sm.earned) + '</b></div>' + (sm.ot ? '<div class="kv"><span>ओभरटाइम (' + num(sm.ot) + ' घण्टा)</span><b>' + money(sm.otAmt) + '</b></div>' : '') + (sm.bonus ? '<div class="kv"><span>बोनस</span><b>' + money(sm.bonus) + '</b></div>' : '') + (sm.ded ? '<div class="kv"><span>कटौती</span><b>' + money(sm.ded) + '</b></div>' : '') + '<div class="kv"><span>एडभान्स</span><b>' + money(sm.adv) + '</b></div><div class="kv"><span>तलब दिएको</span><b>' + money(sm.paid) + '</b></div></div>' +
       (drives.length ? '<h3>🚚 यो महिना लगेका चलान (' + nd(drives.length) + ')</h3>' + drives.map(c => listRow('#/chview/' + c.id, chalanNo(c), esc(partyName(c.party)) + '<small>' + bsLabel(c.date) + '</small>', '')).join('') : '') +
       '<div class="row2"><a class="btn green" href="#/spay/new?staff=' + id + '">💵 एडभान्स/तलब</a><a class="btn blue" href="#/work/' + td + '?staff=' + id + '">📝 काम थप्ने</a></div>' +
-      '<h3>💵 पैसा दिएको</h3>' + (pays.length ? pays.map(p => listRow('#/spay/' + p.id, p.type === 'advance' ? 'ए' : 'त', (p.type === 'advance' ? 'एडभान्स' : p.type === 'bonus' ? 'बोनस/अन्य' : 'तलब') + '<small>' + bsLabel(p.date) + (p.note ? ' · ' + esc(p.note) : '') + '</small>', money(p.amount, false))).join('') : '<div class="empty">छैन</div>') +
+      '<h3>💵 पैसा दिएको</h3>' + (pays.length ? pays.map(p => listRow('#/spay/' + p.id, p.type === 'advance' ? 'ए' : p.type === 'deduct' ? 'क' : p.type === 'bonus' ? 'बो' : 'त', (p.type === 'advance' ? 'एडभान्स' : p.type === 'bonus' ? 'बोनस' : p.type === 'deduct' ? 'कटौती' : 'तलब') + '<small>' + bsLabel(p.date) + (p.note ? ' · ' + esc(p.note) : '') + '</small>', money(p.amount, false))).join('') : '<div class="empty">छैन</div>') +
       '<h3>📝 दैनिक काम</h3>' + (works.length ? works.map(w => listRow('#/work/' + w.date, '📝', esc(w.text) + '<small>' + bsLabel(w.date) + '</small>', '')).join('') : '<div class="empty">छैन</div>') +
       '<a class="btn grey" href="#/sedit/' + id + '">✏️ विवरण सच्याउने</a>',
     after() { const f = () => go('#/sview/' + id + '?y=' + $('#mp-y').value + '&m=' + $('#mp-m').value); $('#mp-y').onchange = f; $('#mp-m').onchange = f; },
@@ -184,13 +186,14 @@ R.attend = (d, q) => {
     title: '🗓️ हाजिरी',
     html: '<div class="card ctl">' + dateField('date', date) + '</div>' +
       (list.length ? '<button class="btn green" id="allp">✔ बाँकी सबैलाई उपस्थित</button>' + list.map(s => { const a = attOf(s.id, date);
-        return '<div class="attrow" data-s="' + s.id + '"><b>' + esc(s.name) + '<small>' + esc(s.post || '') + '</small></b><div class="attb">' + Object.entries(ATT).map(([k, d]) => '<button class="ab ' + d.cls + (a === k ? ' on' : '') + '" data-k="' + k + '">' + d.short + '<small>' + d.name.split(' ')[0] + '</small></button>').join('') + '</div></div>';
-      }).join('') + '<p class="help">उ = उपस्थित, ½ = आधा दिन, बि = बिदा (तलब कटौती हुँदैन), अ = अनुपस्थित (तलब कटौती)। फेरि थिचे हटाउँछ।</p>' : '<div class="empty">पहिले कर्मचारी थप्नुहोस्</div><a class="btn green" href="#/sedit/new">➕ नयाँ कर्मचारी</a>') +
+        return '<div class="attrow" data-s="' + s.id + '"><b>' + esc(s.name) + '<small>' + esc(s.post || '') + '</small></b><div class="attb">' + Object.entries(ATT).map(([k, d]) => '<button class="ab ' + d.cls + (a === k ? ' on' : '') + '" data-k="' + k + '">' + d.short + '<small>' + d.name.split(' ')[0] + '</small></button>').join('') + '</div><input class="inp num ot" inputmode="decimal" placeholder="ओ.टी." title="ओभरटाइम घण्टा" value="' + esc((byId('attend', attId(s.id, date)) || {}).ot ? nd(byId('attend', attId(s.id, date)).ot) : '') + '"></div>';
+      }).join('') + '<p class="help">उ = उपस्थित, ½ = आधा दिन, बि = बिदा (तलब कटौती हुँदैन), अ = अनुपस्थित (तलब कटौती)। ओ.टी. = ओभरटाइम घण्टा। फेरि थिचे हटाउँछ।</p>' : '<div class="empty">पहिले कर्मचारी थप्नुहोस्</div><a class="btn green" href="#/sedit/new">➕ नयाँ कर्मचारी</a>') +
       '<button class="btn blue" id="sh">📤 हाजिरी पठाउने</button>',
     after() {
       $('.ctl input[name=date]').addEventListener('change', e => go('#/attend/' + e.target.value));
-      const set = (sid, k) => { const id = attId(sid, date); if (k) saveRec('attend', { id, staff: sid, date, status: k }); else if (byId('attend', id)) delRec('attend', id); };
+      const set = (sid, k) => { const id = attId(sid, date); const o = byId('attend', id); if (k) saveRec('attend', { id, staff: sid, date, status: k, ot: (o && o.ot) || '', dept: (byId('staff', sid) || {}).dept || '' }); else if (byId('attend', id)) delRec('attend', id); };
       $$('.attrow .ab').forEach(b => b.onclick = () => { const sid = b.closest('.attrow').dataset.s; const k = b.classList.contains('on') ? '' : b.dataset.k; set(sid, k); $$('.ab', b.parentNode).forEach(x => x.classList.toggle('on', x === b && !!k)); });
+      $$('.attrow .ot').forEach(i => i.onchange = () => { const sid = i.closest('.attrow').dataset.s, id = attId(sid, date), o = byId('attend', id); saveRec('attend', Object.assign(o ? clone(o) : { id, staff: sid, date, status: 'P', dept: (byId('staff', sid) || {}).dept || '' }, { ot: toNum(i.value) || '' })); render(); });
       const ap = $('#allp'); if (ap) ap.onclick = () => { list.forEach(s => { if (!attOf(s.id, date)) set(s.id, 'P'); }); render(); toast('✔ भयो'); };
       $('#sh').onclick = () => showDoc({ title: '🗓️ हाजिरी', sub: bsLabel(date, true), table: { cols: [{ h: 'क्र.स.' }, { h: 'नाम', flex: 1 }, { h: 'पद' }, { h: 'हाजिरी' }], rows: list.map((s, i) => [nd(i + 1), s.name, s.post || '', attOf(s.id, date) ? ATT[attOf(s.id, date)].name : '—']) } }, 'Hajiri-' + date, 'हाजिरी ' + bsLabel(date));
     },
@@ -203,17 +206,17 @@ R.spay = (id, q) => {
     title: old ? '✏️ कर्मचारी भुक्तानी' : '💵 एडभान्स / तलब',
     html: '<form id="f" class="card" onsubmit="return false">' + dateField('date', v.date, '📅 मिति') +
       selIn('staff', '👷 कर्मचारी', [{ v: '', label: '— छान्नुहोस् —' }].concat(live('staff').filter(s => s.active !== false || s.id === v.staff).map(s => ({ v: s.id, label: s.name + ' (दिनुपर्ने ' + money(staffDue(s)) + ')' }))), v.staff) +
-      choice('type', [{ v: 'advance', icon: '🤝', label: 'एडभान्स' }, { v: 'salary', icon: '💵', label: 'तलब' }, { v: 'bonus', icon: '🎁', label: 'बोनस/अन्य' }], v.type, 'three') +
+      choice('type', [{ v: 'advance', icon: '🤝', label: 'एडभान्स' }, { v: 'salary', icon: '💵', label: 'तलब' }, { v: 'bonus', icon: '🎁', label: 'बोनस' }, { v: 'deduct', icon: '➖', label: 'कटौती' }], v.type, 'four') +
       numIn('amount', 'रकम', v.amount ? nd(v.amount) : '') + choice('mode', [{ v: 'cash', label: '💵 नगद' }, { v: 'bank', label: '🏦 बैंक' }], v.mode, 'two') + txtIn('note', '📝 कैफियत (कुन महिनाको तलब आदि)', v.note) +
-      '<button class="btn big green" id="save">💾 सेभ</button>' + (old ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>',
+      '<button class="btn big green" id="save">💾 सेभ</button>' + (old ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>' + (old ? stBox('staffpay', old) : ''),
     after() {
-      $('#save').onclick = () => {
+      $('#save').onclick = async () => {
         const f = vals($('#f')); const amt = r2(toNum(f.amount));
         if (!f.staff) { toast('कर्मचारी छान्नुहोस्'); return; } if (!(amt > 0)) { toast('रकम लेख्नुहोस्'); return; }
-        saveRec('staffpay', Object.assign(old || { id: 'sp' + uid() }, { date: f.date, staff: f.staff, type: f.type, amount: amt, mode: f.mode, note: f.note.trim() }));
+        if (!(await saveTx('staffpay', Object.assign(old ? clone(old) : { id: 'sp' + uid() }, { date: f.date, staff: f.staff, type: f.type, amount: amt, mode: f.mode, note: f.note.trim() })))) return;
         toast('✔ सेभ भयो'); go('#/sview/' + f.staff);
       };
-      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('मेटाउने?')) { delRec('staffpay', old.id); history.back(); } };
+      const d = $('#del'); if (d) d.onclick = async () => { if (await ask('मेटाउने?')) { if (await delTx('staffpay', old.id)) history.back(); } };
     },
   };
 };
@@ -221,7 +224,7 @@ const WORKS = ['दाना ढुवानी', 'लोड / अनलोड',
 R.work = (d, q) => {
   const date = d && BS.valid(d) ? d : BS.today();
   const list = live('work').filter(w => w.date === date).sort(byDate);
-  const drives = live('chalans').filter(c => c.date === date && c.driver);
+  const drives = cnt('chalans').filter(c => c.date === date && c.driver);
   return {
     title: '📝 दैनिक काम',
     html: '<div class="card ctl">' + dateField('date', date) + '</div>' +
