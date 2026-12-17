@@ -1,6 +1,9 @@
 'use strict';
 /* ========== English: the app is written in Nepali; with English chosen, everything shown is translated here ========== */
 const EN = {
+"उत्पादन–चलान लकबुक": "Production-chalan register",
+"लकबुक": "Register",
+"मासिक मौज्दात सारांश": "Monthly stock summary",
 "चलान · स्टक": "chalan \u00b7 stock",
 "उत्पादन, चलान र मौज्दात (बोरा)": "Production, chalan and stock (bora)",
 "गल्ती जाँच": "Error check",
@@ -984,7 +987,7 @@ const EN = {
 const EN_RE = new RegExp('(?<![\\u0900-\\u097F])(?:' + Object.keys(EN).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\u0900-\\u0963\\u0966-\\u097F])', 'g');
 const isEn = () => typeof S !== 'undefined' && S.settings.lang === 'en';
 const tr = s => (!isEn() || typeof s !== 'string' || !/[\u0900-\u097F]/.test(s) ? s : s.replace(EN_RE, m => EN[m]).replace(/।/g, '.'));
-const trSpec = o => (!isEn() ? o : typeof o === 'string' ? tr(o) : Array.isArray(o) ? o.map(trSpec) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, trSpec(v)])) : o);
+const trSpec = o => (!isEn() ? o : typeof o === 'string' ? tr(o) : Array.isArray(o) ? Object.assign(o.map(trSpec), o.sub ? { sub: 1 } : {}) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, trSpec(v)])) : o);
 function trDom(root) {
   if (!isEn()) return;
   if (root.nodeType === 3) { const t = tr(root.nodeValue); if (t !== root.nodeValue) root.nodeValue = t; return; }
