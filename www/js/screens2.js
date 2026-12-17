@@ -32,7 +32,7 @@ R.party = (id, q) => {
   return {
     title: '📒 ' + esc(p.name),
     html: '<div class="amtbox ' + (partyBalance(id) > 0 ? 'badbg' : 'good') + '"><span>हालको बाँकी</span>' + balText(partyBalance(id)) + '</div>' +
-      rangeBar(from, to, 'party/' + id) +
+      rangeBar(from, to, 'party/' + id) + (p.type === 'supplier' ? '' : qtyCards(cnt('chalans').filter(c => c.party === id && inRange(c.date, from, to)))) +
       '<table class="tbl"><thead><tr><th>मिति</th><th>विवरण</th><th class="n">डेबिट (+)</th><th class="n">क्रेडिट (−)</th><th class="n">बाँकी</th></tr></thead><tbody>' +
       '<tr class="tot"><td></td><td>अघिल्लो बाँकी</td><td></td><td></td><td class="n">' + money(open, false) + '</td></tr>' +
       tr.map(({ e, run }) => '<tr class="tap" onclick="go(\'' + href(e) + '\')"><td>' + bsShort(e.date) + '</td><td>' + esc(e.text) + '</td><td class="n">' + (e.dr ? money(e.dr, false) : '') + '</td><td class="n">' + (e.cr ? money(e.cr, false) : '') + '</td><td class="n">' + money(run, false) + '</td></tr>').join('') +

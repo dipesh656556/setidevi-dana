@@ -1,6 +1,10 @@
 'use strict';
 /* ========== English: the app is written in Nepali; with English chosen, everything shown is translated here ========== */
 const EN = {
+"गएको परिमाण": "Quantity sent out",
+"यो आ.व. का सबै चलान हेर्ने": "See all chalans of this FY",
+"सेन्टर × सामान तालिका": "Centre × item table",
+"बनेको": "made",
 "गाई फार्म": "Cow farm",
 "भटमास पिना": "Soybean pina",
 "बोरा": "Bora",

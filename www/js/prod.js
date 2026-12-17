@@ -188,9 +188,9 @@ R.sales = (a, q) => {
   return {
     title: '💰 बिक्री',
     html: rangeBar(from, to, 'sales') + '<div class="stats"><div><span>बिक्री</span><b>' + money(s.net, false) + '</b></div><div><span>छुट</span><b>' + money(s.disc, false) + '</b></div><div><span>उठ्न बाँकी (सबै)</span><b>' + money(due.reduce((a, x) => a + x.b, 0), false) + '</b></div></div>' +
-      (Object.keys(s.amt).length ? '<div class="card">' + hbars(Object.keys(s.amt).map(i => [itemName(i) + ' · ' + num(s.qty[i]) + ' ' + itemUnit(i), s.amt[i]]).sort((a, b) => b[1] - a[1]), v => money(v, false)) + '</div>' : '') +
+      qtyCards(ch) + (Object.keys(s.amt).length ? '<div class="card">' + hbars(Object.keys(s.amt).map(i => [itemName(i) + ' · ' + num(s.qty[i]) + ' ' + itemUnit(i), s.amt[i]]).sort((a, b) => b[1] - a[1]), v => money(v, false)) + '</div>' : '') +
       '<div class="row2"><a class="btn green" href="#/chalan/new">🧾 बिक्री / चलान</a><a class="btn blue" href="#/pay/new">💰 रकम प्राप्त</a><a class="btn grey" href="#/rsales?from=' + from + '&to=' + to + '">🏪 ग्राहक अनुसार</a><a class="btn grey" href="#/parties">📒 खाता</a></div>' +
-      '<h3>🧾 चलान र भुक्तानी अवस्था</h3>' + (ch.length ? ch.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + bsLabel(c.date) + '</small>', money(c.total, false) + (PAYST[g(c).st] || ''))).join('') : '<div class="empty">बिक्री छैन</div>') +
+      '<h3>🧾 चलान र भुक्तानी अवस्था</h3>' + (ch.length ? ch.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + bsLabel(c.date) + ' · ' + esc(linesText(c.lines)) + '</small>', unitTotals(c.lines) + '<small>रु. ' + money(c.total, false) + '</small>' + (PAYST[g(c).st] || ''))).join('') : '<div class="empty">बिक्री छैन</div>') +
       (due.length ? '<h3>📒 उठ्न बाँकी</h3>' + due.map(x => listRow('#/party/' + x.p.id, '', esc(x.p.name), '<span class="neg">' + money(x.b, false) + '</span>')).join('') : ''),
     after() { bindRange('sales'); },
   };

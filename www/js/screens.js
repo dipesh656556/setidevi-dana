@@ -157,10 +157,10 @@ R.chalans = (a, q) => {
     html: rangeBar(from, to, 'chalans') + (q.dl ? '<div class="alert orange">🚚 पुगेको पुष्टि नभएका चलान</div>' : '') +
       '<div class="card ctl">' + fld('🔍 चलान नं., नाम, मिति वा गाडी नं. खोज्ने', '<input class="inp" id="srch" type="search" value="' + esc(q.s || '') + '">') + '</div>' +
       '<div class="card ctl">' + selIn('pf', 'सेन्टर', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
-      '<div class="amtbox"><span>' + nd(list.length) + ' चलान</span><b>' + money(tot) + '</b></div>' +
-      (list.length ? list.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + (delivered(c) ? '✔ ' : '') + bsLabel(c.date) + ' · ' + (c.lines || []).map(l => esc(itemName(l.item)) + ' ' + num(l.qty)).join(', ') + '</small>', money(c.total, false) + stMini(c))).join('') : '<div class="empty">यो मितिमा चलान छैन</div>') +
+      '<div class="amtbox"><span>' + nd(list.length) + ' चलान</span><b>' + money(tot) + '</b></div>' + (list.length ? '<h3>📦 गएको परिमाण</h3>' : '') + qtyCards(list.filter(c => !NOT_COUNTED.includes(stOf(c)))) +
+      (list.length ? list.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + (delivered(c) ? '✔ ' : '') + bsLabel(c.date) + ' · ' + esc(linesText(c.lines)) + '</small>', unitTotals(c.lines) + '<small>रु. ' + money(c.total, false) + '</small>' + stMini(c))).join('') : '<div class="empty">यो मितिमा चलान छैन</div><a class="btn blue" href="#/chalans?from=' + BS.fyStart(BS.fyOf(BS.today())) + '&to=' + BS.today() + '">📋 यो आ.व. का सबै चलान हेर्ने</a>') +
       (list.length ? '<button class="btn blue" id="sh">📤 सूची फोटो बनाएर पठाउने</button>' : '') +
-      '<a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
+      '<a class="btn grey" href="#/rsales?from=' + from + '&to=' + to + '">🏪 सेन्टर × सामान तालिका</a><a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
     after() {
       $('#srch').onchange = e => go('#/chalans?from=' + from + '&to=' + to + '&s=' + encodeURIComponent(e.target.value.trim()));
       bindRange('chalans', pf ? '&party=' + pf : '');
@@ -226,12 +226,12 @@ R.purchases = (a, q) => {
 /* ---------- stock ---------- */
 R.stock = () => {
   const td = BS.today();
-  const rows = allItems().filter(i => i.active !== false);
+  const rows = allItems().filter(i => i.active !== false), fy = {}; stockTable(BS.fyStart(BS.fyOf(td)), td).forEach(r => { fy[r.item.id] = r; });
   return {
     title: '📦 स्टक',
     html: '<div class="row2"><a class="btn green" href="#/purchase/new">📥 आम्दानी</a><a class="btn blue" href="#/adjust/new">🔄 फिर्ता/मिलान</a></div>' +
       rows.map(it => { const s = stockOf(it.id); const low = it.minQty !== '' && toNum(it.minQty) > 0 && s <= toNum(it.minQty);
-        return listRow('#/item/' + it.id, isFG(it) ? '🏭' : '📦', '<b>' + esc(it.name) + '</b><small>बिक्री दर: ' + (it.saleRate ? money(it.saleRate) : '—') + ' / ' + esc(it.unit || '') + '</small>', '<span class="' + (s < 0 || low ? 'neg' : 'pos') + '">' + num(s) + '</span><small>' + esc(it.unit || '') + (low ? ' ⚠️' : '') + '</small>');
+        return listRow('#/item/' + it.id, isFG(it) ? '🏭' : '📦', '<b>' + esc(it.name) + '</b><small>बिक्री दर: ' + (it.saleRate ? money(it.saleRate) : '—') + ' / ' + esc(it.unit || '') + '<br>यो आ.व.: ' + (isFG(it) ? 'बनेको ' + num(fy[it.id].made) : 'खरिद ' + num(fy[it.id].inq)) + ' · चलान ' + num(fy[it.id].outq) + (fy[it.id].used ? ' · प्रयोग ' + num(fy[it.id].used) : '') + '</small>', '<span class="' + (s < 0 || low ? 'neg' : 'pos') + '">' + num(s) + '</span><small>' + esc(it.unit || '') + (low ? ' ⚠️' : '') + '</small>');
       }).join('') +
       '<button class="btn blue" id="sh">📤 स्टक रिपोर्ट पठाउने</button>' +
       '<div class="row2"><a class="btn grey" href="#/items">⚙️ सामानहरू मिलाउने</a><a class="btn grey" href="#/rstock">📊 स्टक रिपोर्ट</a></div>',

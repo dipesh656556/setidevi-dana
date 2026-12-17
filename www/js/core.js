@@ -2,7 +2,7 @@
 /* ========== Core: state, storage, formatting, widgets ========== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 
 // Every record has: id, u (last change time), by (user), del (true = deleted, kept so the delete reaches other phones)
 const COLS = ['items', 'parties', 'purchases', 'chalans', 'payments', 'adjusts', 'staff', 'attend', 'staffpay', 'work'];
@@ -336,11 +336,20 @@ function nextChalanNo(date) {
   const max = live('chalans').filter(c => c.fy === fy).reduce((a, c) => Math.max(a, +c.no || 0), 0);
   return { fy, no: max + 1 };
 }
+// quantities, the thing people look for first: "दाना 20 बोरा, मकै 50 केजी"
+const linesText = lines => (lines || []).map(l => itemName(l.item) + ' ' + num(l.qty) + ' ' + itemUnit(l.item)).join(', ');
+function unitTotals(lines) { const u = {}; (lines || []).forEach(l => { const k = itemUnit(l.item) || ''; u[k] = (u[k] || 0) + (+l.qty || 0); }); return Object.entries(u).map(([k, q]) => num(q) + ' ' + k).join(' + '); }
+// one card per item: how much went out, on how many chalans
+function qtyCards(chs) {
+  const m = {}; chs.forEach(c => (c.lines || []).forEach(l => { const o = m[l.item] = m[l.item] || { q: 0, n: 0 }; o.q += +l.qty || 0; o.n++; }));
+  const its = allItems().filter(i => m[i.id]); if (!its.length) return '';
+  return '<div class="pcards">' + its.map(i => '<div class="pcard"><span>' + esc(i.name) + '</span><b>' + num(m[i.id].q) + ' <small>' + esc(i.unit || '') + '</small></b><small>' + nd(m[i.id].n) + ' चलान · स्टक ' + num(stockOf(i.id)) + '</small></div>').join('') + '</div>';
+}
 const linesTotal = lines => r2((lines || []).reduce((a, l) => a + r2((+l.qty || 0) * (+l.rate || 0)), 0));
 // Positive = the party owes us (लिनुपर्ने); negative = we owe them (दिनुपर्ने)
 function partyEntries(pid) {
   const e = [];
-  cnt('chalans').forEach(c => { if (c.party === pid) { e.push({ date: c.date, text: '🧾 चलान नं. ' + chalanNo(c), dr: c.total, cr: 0, ref: c, u: c.u }); if (+c.recv) e.push({ date: c.date, text: '💵 चलानमा नगद प्राप्त', dr: 0, cr: +c.recv, ref: c, u: c.u + '1' }); } });
+  cnt('chalans').forEach(c => { if (c.party === pid) { e.push({ date: c.date, text: '🧾 चलान नं. ' + chalanNo(c) + ' — ' + linesText(c.lines), dr: c.total, cr: 0, ref: c, u: c.u }); if (+c.recv) e.push({ date: c.date, text: '💵 चलानमा नगद प्राप्त', dr: 0, cr: +c.recv, ref: c, u: c.u + '1' }); } });
   cnt('payments').forEach(p => { if (p.party === pid) e.push({ date: p.date, text: (p.dir === 'out' ? '💸 भुक्तानी दिइयो' : '💰 रकम प्राप्त') + (p.mode === 'bank' ? ' (बैंक)' : '') + (p.note ? ' — ' + p.note : ''), dr: p.dir === 'out' ? +p.amount : 0, cr: p.dir === 'out' ? 0 : +p.amount, ref: p, u: p.u }); });
   cnt('purchases').forEach(p => { if (p.party === pid) { e.push({ date: p.date, text: '📥 खरिद' + (p.bill ? ' बिल ' + nd(p.bill) : ''), dr: 0, cr: p.total, ref: p, u: p.u }); if (+p.paid) e.push({ date: p.date, text: '💸 खरिदमा नगद दिइयो', dr: +p.paid, cr: 0, ref: p, u: p.u + '1' }); } });
   cnt('adjusts').forEach(a => { if (stOf(a) === 'approved' && a.type === 'ret' && a.party === pid && +a.amount) e.push({ date: a.date, text: '↩️ फिर्ता: ' + itemName(a.item) + ' ' + num(a.qty) + ' ' + itemUnit(a.item), dr: 0, cr: +a.amount, ref: a, u: a.u }); });
