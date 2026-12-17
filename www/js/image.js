@@ -67,7 +67,7 @@ function drawDoc(spec, ctx, W) {
     };
     const top = y;
     row(cols.map(c => c.h), '#1b7f3b', 700, '#fff');
-    rows.forEach((r, i) => row(r, i % 2 ? '#f6f8f7' : '#fff'));
+    rows.forEach((r, i) => r.sub ? row(r, '#e7f5ec', 800) : row(r, i % 2 ? '#f6f8f7' : '#fff'));
     if (!rows.length) { f(22); text('— केही छैन —', W / 2, y + 30, 'center', '#888'); y += RH; }
     foot.forEach(r => row(r, '#e7f5ec', 800));
     ctx.strokeStyle = '#9fb3a8'; ctx.lineWidth = 2; ctx.strokeRect(M, top, avail, y - top);

@@ -160,7 +160,7 @@ R.chalans = (a, q) => {
       '<div class="amtbox"><span>' + nd(list.length) + ' चलान</span><b>' + money(tot) + '</b></div>' + (list.length ? '<h3>📦 गएको परिमाण</h3>' : '') + qtyCards(list.filter(c => !NOT_COUNTED.includes(stOf(c)))) +
       (list.length ? list.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + (delivered(c) ? '✔ ' : '') + bsLabel(c.date) + ' · ' + esc(linesText(c.lines)) + '</small>', unitTotals(c.lines) + '<small>रु. ' + money(c.total, false) + '</small>' + stMini(c))).join('') : '<div class="empty">यो मितिमा चलान छैन</div><a class="btn blue" href="#/chalans?from=' + BS.fyStart(BS.fyOf(BS.today())) + '&to=' + BS.today() + '">📋 यो आ.व. का सबै चलान हेर्ने</a>') +
       (list.length ? '<button class="btn blue" id="sh">📤 सूची फोटो बनाएर पठाउने</button>' : '') +
-      '<a class="btn grey" href="#/rsales?from=' + from + '&to=' + to + '">🏪 सेन्टर × सामान तालिका</a><a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
+      '<a class="btn grey" href="#/rsales?from=' + from + '&to=' + to + '">🏪 सेन्टर × सामान तालिका</a><a class="btn grey" href="#/rep/lakbook?from=' + from + '&to=' + to + '">📒 उत्पादन–चलान लकबुक</a><a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
     after() {
       $('#srch').onchange = e => go('#/chalans?from=' + from + '&to=' + to + '&s=' + encodeURIComponent(e.target.value.trim()));
       bindRange('chalans', pf ? '&party=' + pf : '');

@@ -24,8 +24,67 @@ function mgmt({ f, t }) {
     sign: ['तयार गर्ने', 'स्वीकृत गर्ने'],
   };
 }
+// The paper/Excel register: opening, made, sent to each centre, balance — one line per day, a total line per month
+function lakbook(id, f, t) {
+  const mv = movements(id), ps = customers().filter(p => mv.some(m => m.kind === 'out' && m.ref.party === p.id && inRange(m.date, f, t))), raw = !isFG(anyId('items', id));
+  let bal = toNum((anyId('items', id) || {}).opening); mv.forEach(m => { if (m.date < f) bal += m.qty; }); const open0 = r3(bal), days = {};
+  mv.filter(m => inRange(m.date, f, t)).forEach(m => { const d = days[m.date] = days[m.date] || { in: 0, out: {}, oth: 0 }; if (m.kind === 'out') d.out[m.ref.party] = (d.out[m.ref.party] || 0) - m.qty; else if (m.kind === 'made' || m.kind === 'in') d.in += m.qty; else d.oth += m.qty; });
+  const z = n => n ? num(n) : '', zero = () => ({ in: 0, out: {}, oth: 0, sent: 0 }), add = (a, d) => { a.in += d.in; a.oth += d.oth; Object.keys(d.out).forEach(k => { a.out[k] = (a.out[k] || 0) + d.out[k]; a.sent += d.out[k]; }); };
+  const line = (n, o, d, sent, b) => [n, num(o), z(d.in)].concat(ps.map(p => z(d.out[p.id])), [num(sent), z(d.oth), num(b)]), rows = [], tot = zero(), keys = Object.keys(days).sort(), multi = keys.length && keys[0].slice(0, 7) !== keys[keys.length - 1].slice(0, 7);
+  let mo = null, mOpen = bal; const neg = [];
+  keys.forEach((k, i) => {
+    const d = days[k], sent = Object.values(d.out).reduce((a, b) => a + b, 0), o = bal; if (!mo) { mo = zero(); mOpen = bal; }
+    bal = r3(bal + d.in - sent + d.oth); if (bal < -0.001) neg.push(k); rows.push(line(bsShort(k), o, d, sent, bal)); add(mo, d); add(tot, d);
+    if (multi && (i === keys.length - 1 || keys[i + 1].slice(0, 7) !== k.slice(0, 7))) { const { y, m } = BS.parse(k), x = line(monthLabel(y, m) + ' जम्मा', mOpen, mo, mo.sent, bal); x.sub = 1; rows.push(x); mo = null; }
+  });
+  const u = ' ' + itemUnit(id);
+  return { cols: [C('मिति'), C('अघिल्लो मौज्दात', 1), C(raw ? 'खरिद' : 'उत्पादन', 1)].concat(ps.map(p => C(p.name, 1)), [C('जम्मा चलान', 1), C('अन्य (+/−)', 1), C('मौज्दात बाँकी', 1)]), rows, foot: [line('जम्मा', open0, tot, tot.sent, bal)],
+    after: [['सुरुको मौज्दात', num(open0) + u], [raw ? 'जम्मा खरिद' : 'जम्मा उत्पादन', num(tot.in) + u], ['जम्मा चलान', num(tot.sent) + u]].concat(tot.oth ? [['अन्य (प्रयोग, फिर्ता, मिलान)', num(tot.oth) + u]] : [], [['बाँकी मौज्दात', num(bal) + u, true, bal < 0 ? '#c62828' : '#1b7f3b']]),
+    note: neg.length ? nd(neg.length) + ' दिन मौज्दात शून्यभन्दा कम छ (पहिलो: ' + bsLabel(neg[0]) + ') — उत्पादन / खरिद छुटेको हुन सक्छ।' : '', sign: ['तयार गर्ने', 'जाँच गर्ने', 'स्वीकृत गर्ने'] };
+}
+// month by month, every item: opening + made/bought − sent ± other = closing
+function prodChalan(only, f, t) {
+  const rows = [], tot = {}; let { y, m } = BS.parse(f), g = 0;
+  while (g++ < 60) {
+    const a = BS.monthStart(y, m), b = BS.monthEnd(y, m); if (a > t) break;
+    stockTable(a < f ? f : a, b > t ? t : b).filter(r => (!only || r.item.id === only) && (r.inq || r.made || r.used || r.outq || r.ret || r.adj)).forEach(r => {
+      const oth = r3(r.ret + r.adj - r.used), n = new Set(cnt('chalans').filter(c => inRange(c.date, a < f ? f : a, b > t ? t : b) && (c.lines || []).some(l => l.item === r.item.id)).map(c => c.id)).size;
+      rows.push([monthLabel(y, m), r.item.name, r.item.unit, num(r.open), num(r.made + r.inq), num(r.outq), nd(n), num(oth), num(r.bal)]);
+      const o = tot[r.item.id] = tot[r.item.id] || { it: r.item, in: 0, out: 0, n: 0, oth: 0 }; o.in += r.made + r.inq; o.out += r.outq; o.n += n; o.oth += oth;
+    });
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  const s0 = {}; stockTable(f, t).forEach(r => { s0[r.item.id] = r; });
+  return { chart: !only || isFG(anyId('items', only)), cols: [C('महिना'), C('सामान', 0, 1), C('एकाइ'), C('सुरु', 1), C('उत्पादन / खरिद', 1), C('चलान', 1), C('चलान संख्या', 1), C('अन्य (+/−)', 1), C('बाँकी', 1)], rows, foot: Object.values(tot).map(o => ['जम्मा', o.it.name, o.it.unit, num(s0[o.it.id].open), num(o.in), num(o.out), nd(o.n), num(o.oth), num(s0[o.it.id].bal)]), sign: ['तयार गर्ने', 'स्वीकृत गर्ने'] };
+}
+// look through all records for things that are probably mistakes
+function findErrors() {
+  const e = [], td = BS.today(), add = (sev, text, fix, href) => e.push({ sev, text, fix, href }), ch = live('chalans').filter(c => stOf(c) !== 'draft'), ok = cnt('chalans'), pr = cnt('prods');
+  activeItems().forEach(i => { let b = toNum(i.opening), low = 0, first = ''; const day = {}; movements(i.id).forEach(m => { day[m.date] = (day[m.date] || 0) + m.qty; }); Object.keys(day).sort().forEach(d => { b = r3(b + day[d]); if (b < -0.001) { first = first || d; low = Math.min(low, b); } }); if (first) add(b < 0 ? 'bad' : 'warn', i.name + ': मौज्दात ' + bsLabel(first) + ' मा शून्यभन्दा कम भयो (सबैभन्दा कम ' + num(low) + ', अहिले ' + num(b) + ' ' + i.unit + ')', isFG(i) ? 'उत्पादन छुटेको वा चलान बढी लेखिएको जाँच्नुहोस्' : 'खरिद वा सुरुको स्टक लेख्नुहोस्', '#/rep/lakbook?any=' + i.id + '&from=' + BS.monthStart(BS.parse(first).y, BS.parse(first).m) + '&to=' + td); });
+  const no = {}; ch.forEach(c => { const k = c.fy + '-' + c.no; (no[k] = no[k] || []).push(c); }); Object.values(no).filter(x => x.length > 1).forEach(x => add('bad', 'चलान नं. ' + chalanNo(x[0]) + ' दोहोरिएको: ' + x.map(c => partyName(c.party) + ' ' + bsShort(c.date)).join(', '), 'एउटाको विवरण जाँच्नुहोस्', '#/chview/' + x[1].id));
+  const same = {}; ok.forEach(c => { const k = c.date + c.party + JSON.stringify((c.lines || []).map(l => [l.item, l.qty])); (same[k] = same[k] || []).push(c); }); Object.values(same).filter(x => x.length > 1).forEach(x => add('warn', partyName(x[0].party) + ' लाई ' + bsLabel(x[0].date) + ' मा उस्तै चलान ' + nd(x.length) + ' वटा (' + x.map(chalanNo).join(', ') + ')', 'दोहोरो लेखिएको भए एउटा मेटाउनुहोस्', '#/chview/' + x[1].id));
+  ok.forEach(c => { if (Math.abs(r2(linesTotal(c.lines) - (+c.disc || 0)) - c.total) > 0.01) add('bad', 'चलान ' + chalanNo(c) + ': रकमको जोड मिलेन', 'खोलेर फेरि सेभ गर्नुहोस्', '#/chalan/' + c.id); if (c.date > td) add('warn', 'चलान ' + chalanNo(c) + ' को मिति भविष्यको छ', 'मिति सच्याउनुहोस्', '#/chalan/' + c.id); });
+  const nr = ok.filter(c => (c.lines || []).some(l => !+l.rate)); if (nr.length) add('warn', nd(nr.length) + ' चलानमा दर छैन', 'दर राख्नुहोस्', '#/chalan/' + nr[0].id);
+  const pk = {}; pr.forEach(p => { const k = p.date + p.item + p.machine + p.start; (pk[k] = pk[k] || []).push(p); if (Math.abs(p.kg - p.bora * (p.boraKg || kgPer(anyId('items', p.item)))) > 1) add('warn', bsLabel(p.date) + ' ' + itemName(p.item) + ': बोरा र केजी मिलेन (' + num(p.bora) + ' बोरा, ' + num(p.kg) + ' केजी)', 'उत्पादन जाँच्नुहोस्', '#/prod/' + p.id); if (p.date > td) add('warn', itemName(p.item) + ' उत्पादनको मिति भविष्यको छ', 'मिति सच्याउनुहोस्', '#/prod/' + p.id); });
+  Object.values(pk).filter(x => x.length > 1).forEach(x => add('warn', bsLabel(x[0].date) + ' मा ' + itemName(x[0].item) + ' को उत्पादन ' + nd(x.length) + ' पटक (' + x.map(p => num(p.bora)).join(', ') + ' बोरा)', 'दोहोरो हो कि जाँच्नुहोस्', '#/prod/' + x[1].id));
+  const g = (f, text, fix) => { const l = pr.filter(f); if (l.length) add('info', nd(l.length) + ' उत्पादनमा ' + text, fix, '#/prod/' + l[l.length - 1].id); };
+  g(p => !(p.raws || []).some(r => +r.used), 'कच्चा पदार्थको प्रयोग लेखिएको छैन — लागत र नाफा मिल्दैन', 'प्रयोग भएको कच्चा पदार्थ लेख्नुहोस्'); g(p => !p.machine, 'मेसिन लेखिएको छैन', 'मेसिन छान्नुहोस्');
+  rawItems().filter(i => !itemCost(i.id) && movements(i.id).length).forEach(i => add('warn', i.name + ' को खरिद दर छैन', 'खरिद वा दर लेख्नुहोस्', '#/itemedit/' + i.id));
+  return e.sort((a, b) => ({ bad: 0, warn: 1, info: 2 }[a.sev] - { bad: 0, warn: 1, info: 2 }[b.sev]));
+}
+ACC.check = 3;
+R.check = () => {
+  const e = findErrors(), n = s => e.filter(x => x.sev === s).length, ic = { bad: '⛔', warn: '⚠️', info: 'ℹ️' };
+  return {
+    title: '🔎 गल्ती जाँच', html: '<div class="stats"><div><span>⛔ सच्याउनैपर्ने</span><b>' + nd(n('bad')) + '</b></div><div><span>⚠️ जाँच्नुपर्ने</span><b>' + nd(n('warn')) + '</b></div><div><span>ℹ️ अधुरो</span><b>' + nd(n('info')) + '</b></div></div><p class="help">जाँचिएको: ' + nd(live('chalans').length) + ' चलान, ' + nd(live('prods').length) + ' उत्पादन</p>' +
+      (e.length ? e.slice(0, 200).map(x => '<a class="ntc ' + x.sev + '" href="' + x.href + '"><span>' + ic[x.sev] + '</span><b>' + esc(x.text) + '<br><small>👉 ' + esc(x.fix) + '</small></b></a>').join('') + '<button class="btn blue" id="sh">📤 जाँच रिपोर्ट पठाउने</button>' : '<div class="empty">✔ कुनै गल्ती भेटिएन</div>'),
+    after() { const b = $('#sh'); if (b) b.onclick = () => showDoc({ title: '🔎 गल्ती जाँच रिपोर्ट', sub: bsLabel(BS.today()), table: { cols: [C('क्र.स.'), C('किसिम'), C('के भेटियो', 0, 1), C('के गर्ने')], rows: e.map((x, i) => [nd(i + 1), { bad: 'गल्ती', warn: 'जाँच्ने', info: 'अधुरो' }[x.sev], x.text, x.fix]) } }, 'Jaanch-' + BS.today(), 'गल्ती जाँच ' + bsLabel(BS.today())); },
+  };
+};
 // key: [icon+title, group, filters, builder, lowest level, default range]
 const REP = {
+  lakbook: ['📒 उत्पादन–चलान लकबुक', 'उत्पादन', ['any'], ({ f, t, q }) => lakbook(q.any, f, t), 3],
+  prod_chalan: ['🔁 मासिक मौज्दात सारांश', 'उत्पादन', ['any'], ({ f, t, q }) => prodChalan(q.any, f, t), 3, 'fy'],
   prod_day: ['📅 दैनिक उत्पादन', 'उत्पादन', ['item', 'machine', 'dept', 'staff'], ({ f, t, q }) => { const l = repProds(f, t, q); return { chart: !q.machine && !q.staff && !q.dept, cols: [C('मिति'), C('उत्पादन', 0, 1), C('मेसिन'), C('अपरेटर'), C('समय'), C('बोरा', 1), C('केजी', 1), C('खेर', 1), C('कार्यक्षमता %', 1), C('अवस्था')], rows: l.map(p => [bsShort(p.date), itemName(p.item), machName(p.machine), p.operator ? staffName(p.operator) : '', p.start ? nd(p.start + '–' + p.end) : '', num(p.bora), num(p.kg), num((+p.waste || 0) + (+p.reject || 0)), effOf(p) === null ? '' : num(effOf(p)), ST[stOf(p)].name]), foot: [['जम्मा', '', '', '', num(sumBy(l, 'hours')) + ' घण्टा', num(sumBy(l, 'bora')), num(sumBy(l, 'kg')), num(sumBy(l, p => (+p.waste || 0) + (+p.reject || 0))), '', '']] }; }, 3],
   prod_month: ['🗓️ मासिक उत्पादन', 'उत्पादन', ['item', 'machine', 'dept'], ({ f, t, q }) => { const l = repProds(f, t, q), g = {}; l.forEach(p => { const k = p.date.slice(0, 7); g[k] = g[k] || {}; g[k][p.item] = (g[k][p.item] || 0) + p.bora; g[k].kg = (g[k].kg || 0) + p.kg; }); const its = live('items').filter(isFG).filter(i => l.some(p => p.item === i.id)); return { chart: !q.machine && !q.dept, cols: [C('महिना', 0, 1)].concat(its.map(i => C(i.name, 1)), [C('जम्मा बोरा', 1), C('जम्मा केजी', 1)]), rows: Object.keys(g).sort().map(k => [monthLabel(+k.slice(0, 4), +k.slice(5))].concat(its.map(i => num(g[k][i.id] || 0)), [num(sumBy(its, i => g[k][i.id] || 0)), num(g[k].kg)])), foot: [['जम्मा'].concat(its.map(i => num(sumBy(l.filter(p => p.item === i.id), 'bora'))), [num(sumBy(l, 'bora')), num(sumBy(l, 'kg'))])] }; }, 3, 'fy'],
   prod_mach: ['⚙️ मेसिन अनुसार उत्पादन', 'उत्पादन', ['item', 'machine', 'dept'], ({ f, t, q }) => groupProd(repProds(f, t, q), p => p.machine, k => machName(k) || 'मेसिन नलेखिएको', 'मेसिन'), 3],
@@ -51,6 +110,7 @@ const REP = {
 const REPF = { item: ['🏭 उत्पादन', () => fgItems().map(i => [i.id, i.name])], raw: ['🌽 सामान', () => rawItems().map(i => [i.id, i.name])], any: ['📦 सामान', () => activeItems().map(i => [i.id, i.name])], machine: ['⚙️ मेसिन', () => machines().map(m => [m.id, machName(m.id)])], dept: ['🏢 विभाग', () => unitsOf('dept').map(d => [d.id, d.name])], staff: ['👷 कर्मचारी', () => activeStaff().map(s => [s.id, s.name])], party: ['🏪 ग्राहक', () => customers().map(p => [p.id, p.name])], supplier: ['🚚 सप्लायर', () => suppliers().map(p => [p.id, p.name])], cat: ['💸 खर्चको प्रकार', () => xcats().map(x => [x.id, x.name])] };
 R.rep = (key, q) => {
   const d = REP[key]; if (!d || lvl() > d[4]) return { title: 'रिपोर्ट', html: '<div class="empty">यो रिपोर्ट हेर्ने अनुमति छैन</div>' };
+  if (key === 'lakbook' && !q.any) q = Object.assign({}, q, { any: (fgItems()[0] || activeItems()[0] || {}).id });   // the register is for one item at a time
   const td = BS.today(), def = d[5] === 'today' ? [td, td] : d[5] === 'fy' ? [BS.fyStart(BS.fyOf(td)), td] : getRange({}), f = q.from && BS.valid(q.from) ? q.from : def[0], t = q.to && BS.valid(q.to) ? q.to : def[1];
   const r = d[3]({ f, t, q }), names = d[2].filter(k => q[k]).map(k => (REPF[k][1]().find(x => x[0] === q[k]) || [])[1]).filter(Boolean), keep = d[2].filter(k => q[k]).map(k => '&' + k + '=' + q[k]).join('');
   const spec = { title: d[0], sub: (r.asOf ? bsLabel(t) + ' सम्म' : bsLabel(f) + (f !== t ? ' देखि ' + bsLabel(t) + ' सम्म' : '')) + (names.length ? ' · ' + names.join(', ') : ''), table: { cols: r.cols, rows: r.rows, foot: r.foot || [] }, after: r.after || [], note: r.note || '', sign: r.sign }, file = key + '-' + f + (f !== t ? '-' + t : '');
@@ -60,7 +120,7 @@ R.rep = (key, q) => {
     html: rangeBar(f, t, 'rep/' + key) + (d[2].length ? '<div class="card ctl flt">' + d[2].map(k => selIn('f_' + k, REPF[k][0], opt0('सबै').concat(REPF[k][1]().map(x => ({ v: x[0], label: x[1] }))), q[k] || '')).join('') + '</div>' : '') +
       (r.chart && f !== t ? '<div class="card">' + prodChart(f, t, q.item) + '</div>' : '') + (r.bars && r.bars.length > 1 ? '<div class="card">' + hbars(r.bars, M0) + '</div>' : '') +
       '<div class="acts"><button class="btn green" id="sh">📤 पठाउने</button><button class="btn blue" id="rpdf">📄 PDF</button><button class="btn blue" id="rxl">📊 Excel</button>' + (!isNative() ? '<button class="btn grey" id="rpr">🖨️ प्रिन्ट</button>' : '') + '</div>' +
-      '<div class="report"><table class="tbl"><thead><tr>' + r.cols.map(c => '<th' + (c.r ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + (r.rows.map(x => tr0(x)).join('') || '<tr><td colspan="' + r.cols.length + '" class="empty">केही छैन</td></tr>') + '</tbody><tfoot>' + (r.foot || []).map(x => tr0(x)).join('') + '</tfoot></table></div>' +
+      '<div class="report"><table class="tbl"><thead><tr>' + r.cols.map(c => '<th' + (c.r ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + (r.rows.map(x => tr0(x, x.sub ? 'tot' : '')).join('') || '<tr><td colspan="' + r.cols.length + '" class="empty">केही छैन</td></tr>') + '</tbody><tfoot>' + (r.foot || []).map(x => tr0(x)).join('') + '</tfoot></table></div>' +
       ((r.after || []).length ? '<div class="card">' + r.after.map(a => '<div class="kv' + (a[2] ? ' strong' : '') + '"><span>' + esc(a[0]) + '</span><b' + (a[2] ? ' style="color:' + (a[3] || '#1a1a1a') + '"' : '') + '>' + esc(a[1]) + '</b></div>').join('') + '</div>' : '') + (r.note ? '<p class="help">' + esc(r.note) + '</p>' : ''),
     after() {
       bindRange('rep/' + key, keep); bindChart(); $$('.ctl .chip').forEach(c => { c.href += keep; });
@@ -72,5 +132,5 @@ R.rep = (key, q) => {
 R.reports = () => {
   const g = {}; Object.entries(REP).filter(([, d]) => lvl() <= d[4]).forEach(([k, d]) => (g[d[1]] = g[d[1]] || []).push([k, d]));
   return { title: '📊 रिपोर्ट', html: ['व्यवस्थापन', 'उत्पादन', 'कच्चा पदार्थ', 'खर्च र लागत', 'बिक्री'].filter(n => g[n]).map(n => '<h3>' + n + '</h3><div class="rlist">' + g[n].map(([k, d]) => '<a class="lrow" href="#/rep/' + k + '"><span class="no">' + d[0].split(' ')[0] + '</span><span class="nm"><b>' + d[0].replace(/^\S+\s/, '') + '</b></span></a>').join('') + '</div>').join('') +
-    '<h3>पहिलेका रिपोर्ट</h3><div class="rlist">' + [['rday', '📅 दैनिक चलान रिपोर्ट'], ['rsales', '🏪 सेन्टर अनुसार बिक्री'], ['rstock', '📦 स्टक आम्दानी-खर्च'], ['payments', '💰 रकम कारोबार'], ['salary', '📊 तलब पाना']].concat(lvl() <= 2 ? [['audits', '🕘 परिवर्तन इतिहास'], ['backup', '💾 ब्याकअप']] : []).map(x => '<a class="lrow" href="#/' + x[0] + '"><span class="no">' + x[1].split(' ')[0] + '</span><span class="nm"><b>' + x[1].replace(/^\S+\s/, '') + '</b></span></a>').join('') + '</div>' };
+    '<h3>जाँच र पहिलेका रिपोर्ट</h3><div class="rlist">' + [['check', '🔎 गल्ती जाँच'], ['rday', '📅 दैनिक चलान रिपोर्ट'], ['rsales', '🏪 सेन्टर अनुसार बिक्री'], ['rstock', '📦 स्टक आम्दानी-खर्च'], ['payments', '💰 रकम कारोबार'], ['salary', '📊 तलब पाना']].concat(lvl() <= 2 ? [['audits', '🕘 परिवर्तन इतिहास'], ['backup', '💾 ब्याकअप']] : []).map(x => '<a class="lrow" href="#/' + x[0] + '"><span class="no">' + x[1].split(' ')[0] + '</span><span class="nm"><b>' + x[1].replace(/^\S+\s/, '') + '</b></span></a>').join('') + '</div>' };
 };
