@@ -7,8 +7,8 @@ R.parties = () => {
   const row = p => { const b = partyBalance(p.id); return listRow('#/party/' + p.id, p.type === 'farm' ? '🐄' : p.type === 'supplier' ? '🚚' : p.type === 'other' ? '👤' : '🏪', '<b>' + esc(p.name) + '</b><small>' + PTYPE[p.type] + (p.phone ? ' · ' + nd(p.phone) : '') + '</small>', balText(b), p.active === false ? 'off' : ''); };
   return {
     title: '📒 खाता',
-    html: '<div class="amtbox badbg"><span>सेन्टर/ग्राहकबाट लिनुपर्ने जम्मा</span><b>' + money(recv) + '</b></div>' +
-      '<h3>🏪 सेन्टर र ग्राहक</h3>' + cs.map(row).join('') +
+    html: '<div class="amtbox badbg"><span>शाखा/ग्राहकबाट लिनुपर्ने जम्मा</span><b>' + money(recv) + '</b></div>' +
+      '<h3>🏪 शाखा र ग्राहक</h3>' + cs.map(row).join('') +
       '<h3>🚚 सप्लायर (दाना किनेको ठाउँ)</h3>' + (ss.length ? ss.map(row).join('') + '<div class="amtbox"><span>सप्लायरलाई दिनुपर्ने</span><b>' + money(-pay) + '</b></div>' : '<div class="empty">सप्लायर छैन</div>') +
       '<button class="btn blue" id="sh">📤 बाँकी सूची पठाउने</button>' +
       '<div class="row2"><a class="btn green" href="#/pay/new">💰 रकम प्राप्त / भुक्तानी</a><a class="btn grey" href="#/partyedit/new">➕ नयाँ खाता</a></div>',
@@ -83,7 +83,7 @@ R.pay = (id, q) => {
   return {
     title: old ? '✏️ रकम' : '💰 रकम प्राप्त / भुक्तानी',
     html: '<form id="f" class="card" onsubmit="return false">' + dateField('date', v.date, '📅 मिति') +
-      choice('dir', [{ v: 'in', icon: '💰', label: 'रकम प्राप्त<small>(सेन्टरबाट आयो)</small>' }, { v: 'out', icon: '💸', label: 'भुक्तानी दिइयो<small>(सप्लायरलाई)</small>' }], v.dir, 'two') +
+      choice('dir', [{ v: 'in', icon: '💰', label: 'रकम प्राप्त<small>(शाखाबाट आयो)</small>' }, { v: 'out', icon: '💸', label: 'भुक्तानी दिइयो<small>(सप्लायरलाई)</small>' }], v.dir, 'two') +
       selIn('party', 'कोसँग?', [{ v: '', label: '— छान्नुहोस् —' }].concat(all.map(p => ({ v: p.id, label: p.name + ' (' + balPlain(partyBalance(p.id)) + ')' }))), v.party) +
       numIn('amount', '💵 रकम', v.amount ? nd(v.amount) : '') +
       choice('mode', [{ v: 'cash', icon: '💵', label: 'नगद' }, { v: 'bank', icon: '🏦', label: 'बैंक' }], v.mode, 'two') +

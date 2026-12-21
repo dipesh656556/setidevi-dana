@@ -17,18 +17,18 @@ R.rsales = (a, q) => {
   const tq = i => parties.reduce((s, p) => s + (Q[p.id + '|' + i.id] || 0), 0);
   const ta = parties.reduce((s, p) => s + (A[p.id] || 0), 0);
   return {
-    title: '🏪 सेन्टर अनुसार बिक्री',
+    title: '🏪 शाखा अनुसार बिक्री',
     html: rangeBar(from, to, 'rsales') + '<div class="amtbox"><span>' + nd(ch.length) + ' चलान</span><b>' + money(ta) + '</b></div>' +
-      (ch.length ? '<div class="report"><table class="tbl"><thead><tr><th>सेन्टर</th>' + items.map(i => '<th class="n">' + esc(i.name) + '<br><small>' + esc(i.unit || '') + '</small></th>').join('') + '<th class="n">रकम</th></tr></thead><tbody>' +
+      (ch.length ? '<div class="report"><table class="tbl"><thead><tr><th>शाखा</th>' + items.map(i => '<th class="n">' + esc(i.name) + '<br><small>' + esc(i.unit || '') + '</small></th>').join('') + '<th class="n">रकम</th></tr></thead><tbody>' +
         parties.map(p => '<tr class="tap" onclick="go(\'#/chalans?from=' + from + '&to=' + to + '&party=' + p.id + '\')"><td>' + esc(p.name) + '</td>' + items.map(i => '<td class="n">' + (Q[p.id + '|' + i.id] ? num(Q[p.id + '|' + i.id]) : '') + '</td>').join('') + '<td class="n">' + money(A[p.id] || 0, false) + '</td></tr>').join('') +
         '</tbody><tfoot><tr><td>जम्मा</td>' + items.map(i => '<td class="n">' + num(tq(i)) + '</td>').join('') + '<td class="n">' + money(ta, false) + '</td></tr></tfoot></table></div>' +
         '<button class="btn blue" id="sh">📤 रिपोर्ट पठाउने</button>' : '<div class="empty">यो मितिमा बिक्री छैन</div>'),
     after() {
       bindRange('rsales');
       const sh = $('#sh'); if (sh) sh.onclick = () => showDoc({
-        title: '🏪 सेन्टर अनुसार दाना बिक्री', sub: bsLabel(from) + (from !== to ? ' देखि ' + bsLabel(to) + ' सम्म' : ''),
-        table: { cols: [{ h: 'सेन्टर', flex: 1 }].concat(items.map(i => ({ h: i.name, r: 1 }))).concat([{ h: 'रकम', r: 1 }]), rows: parties.map(p => [p.name].concat(items.map(i => Q[p.id + '|' + i.id] ? num(Q[p.id + '|' + i.id]) : '')).concat([money(A[p.id] || 0, false)])), foot: [['जम्मा'].concat(items.map(i => num(tq(i)))).concat([money(ta, false)])] },
-      }, 'Bikri-' + from + '-' + to, 'सेन्टर अनुसार बिक्री ' + bsLabel(from) + (from !== to ? ' - ' + bsLabel(to) : ''));
+        title: '🏪 शाखा अनुसार दाना बिक्री', sub: bsLabel(from) + (from !== to ? ' देखि ' + bsLabel(to) + ' सम्म' : ''),
+        table: { cols: [{ h: 'शाखा', flex: 1 }].concat(items.map(i => ({ h: i.name, r: 1 }))).concat([{ h: 'रकम', r: 1 }]), rows: parties.map(p => [p.name].concat(items.map(i => Q[p.id + '|' + i.id] ? num(Q[p.id + '|' + i.id]) : '')).concat([money(A[p.id] || 0, false)])), foot: [['जम्मा'].concat(items.map(i => num(tq(i)))).concat([money(ta, false)])] },
+      }, 'Bikri-' + from + '-' + to, 'शाखा अनुसार बिक्री ' + bsLabel(from) + (from !== to ? ' - ' + bsLabel(to) : ''));
     },
   };
 };
@@ -61,7 +61,7 @@ R.rday = d => {
   const spec = () => ({
     title: '📅 दैनिक रिपोर्ट', sub: bsLabel(date, true),
     table: { cols: [{ h: 'चलान नं.' }, { h: 'पाउने' }, { h: 'सामान', flex: 1 }, { h: 'रकम', r: 1 }], rows: ch.map(c => [chalanNo(c), partyName(c.party), c.lines.map(l => itemName(l.item) + ' ' + num(l.qty)).join(', '), money(c.total, false)]), foot: [['', 'जम्मा', Object.entries(items).map(([i, q]) => itemName(i) + ' ' + num(q)).join(', '), money(tot, false)]] },
-    after: [['आजको बिक्री', money(tot, false)], ['आज प्राप्त नगद/बैंक', money(cash, false)], ['आज खरिद (स्टक आम्दानी)', money(pu.reduce((a, p) => a + p.total, 0), false)], ['जम्मा लिनुपर्ने (सबै सेन्टर)', money(customers().reduce((a, p) => a + Math.max(0, partyBalance(p.id, date)), 0), false), true]],
+    after: [['आजको बिक्री', money(tot, false)], ['आज प्राप्त नगद/बैंक', money(cash, false)], ['आज खरिद (स्टक आम्दानी)', money(pu.reduce((a, p) => a + p.total, 0), false)], ['जम्मा लिनुपर्ने (सबै शाखा)', money(customers().reduce((a, p) => a + Math.max(0, partyBalance(p.id, date)), 0), false), true]],
   });
   return {
     title: '📅 दैनिक रिपोर्ट',

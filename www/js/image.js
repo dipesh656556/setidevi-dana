@@ -170,18 +170,11 @@ function chalanSpec(c) {
   const after = [], kg = (c.lines || []).reduce((a, l) => a + l.qty * kgPer(anyId('items', l.item)), 0);
   if (kg) after.push(['जम्मा तौल', num(kg) + ' केजी']);
   if (+c.disc) { after.push(['सामानको रकम', money(linesTotal(c.lines), false)]); after.push(['छुट', '- ' + money(c.disc, false)]); }
-  if (S.settings.showBal !== false && p.type !== 'farm') {
-    const inBal = !NOT_COUNTED.includes(stOf(c));
-    const before = r2(partyBalance(c.party, c.date) - (inBal ? c.total - (+c.recv || 0) : 0) - laterSameDay(c));
-    after.push(['अघिल्लो बाँकी', money(before, false)]);
-    after.push(['यो चलान', money(c.total, false)]);
-    if (+c.recv) after.push(['नगद प्राप्त', '- ' + money(c.recv, false)]);
-    after.push(['जम्मा बाँकी', money(r2(before + c.total - (+c.recv || 0)), false), true, '#c62828']);
-  }
+  if (+c.recv) { after.push(['नगद प्राप्त', money(c.recv, false)]); if (c.recv < c.total) after.push(['यो चलानको बाँकी', money(r2(c.total - c.recv), false), true]); }   // a chalan shows only itself, never the old balance
   return {
     title: '🧾 दाना चलान', info: [
       ['चलान नं.', chalanNo(c)], ['मिति', bsLabel(c.date)],
-      ['पाउने', (p.name || '?') + (p.type === 'center' ? ' सेन्टर' : '')], ['सवारी/चालक', [c.vehicle, c.driver ? staffName(c.driver) : ''].filter(Boolean).join(' / ') || '—'],
+      ['पाउने', (p.name || '?') + (p.type === 'center' ? ' शाखा' : '')], ['सवारी/चालक', [c.vehicle, c.driver ? staffName(c.driver) : ''].filter(Boolean).join(' / ') || '—'],
     ].concat(c.addr || p.addr ? [['ठेगाना', c.addr || p.addr]] : [], c.contact || p.phone ? [['फोन', nd(c.contact || p.phone)]] : [], c.from ? [['कहाँबाट', unitName(c.from)]] : [], c.dest ? [['कहाँसम्म', c.dest]] : []),
     table: { cols: [{ h: 'क्र.स.' }, { h: 'सामानको नाम', flex: 1 }, { h: 'परिमाण', r: 1 }, { h: 'एकाइ' }, { h: 'दर', r: 1 }, { h: 'रकम (रु.)', r: 1 }], rows, foot: [['', 'जम्मा', qtyTot, units.length === 1 ? units[0] : '', '', money(linesTotal(c.lines), false)]] },
     by: [((c.appr || [])[0] || {}).by || c.by || '', ((c.appr || []).filter(a => a.st === 'approved').pop() || {}).by || ''], after, note: c.note, sign: ['तयार गर्ने', 'स्वीकृत गर्ने', 'बुझिलिने'],

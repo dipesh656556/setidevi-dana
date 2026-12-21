@@ -156,11 +156,11 @@ R.chalans = (a, q) => {
     title: '📋 चलान सूची',
     html: rangeBar(from, to, 'chalans') + (q.dl ? '<div class="alert orange">🚚 पुगेको पुष्टि नभएका चलान</div>' : '') +
       '<div class="card ctl">' + fld('🔍 चलान नं., नाम, मिति वा गाडी नं. खोज्ने', '<input class="inp" id="srch" type="search" value="' + esc(q.s || '') + '">') + '</div>' +
-      '<div class="card ctl">' + selIn('pf', 'सेन्टर', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
+      '<div class="card ctl">' + selIn('pf', 'शाखा', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
       '<div class="amtbox"><span>' + nd(list.length) + ' चलान</span><b>' + money(tot) + '</b></div>' + (list.length ? '<h3>📦 गएको परिमाण</h3>' : '') + qtyCards(list.filter(c => !NOT_COUNTED.includes(stOf(c)))) +
       (list.length ? list.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + (delivered(c) ? '✔ ' : '') + bsLabel(c.date) + ' · ' + esc(linesText(c.lines)) + '</small>', unitTotals(c.lines) + '<small>रु. ' + money(c.total, false) + '</small>' + stMini(c))).join('') : '<div class="empty">यो मितिमा चलान छैन</div><a class="btn blue" href="#/chalans?from=' + BS.fyStart(BS.fyOf(BS.today())) + '&to=' + BS.today() + '">📋 यो आ.व. का सबै चलान हेर्ने</a>') +
       (list.length ? '<button class="btn blue" id="sh">📤 सूची फोटो बनाएर पठाउने</button><a class="btn blue" href="#/chprint?from=' + from + '&to=' + to + (pf ? '&party=' + pf : '') + (q.s ? '&s=' + encodeURIComponent(q.s) : '') + '">🖨️ धेरै चलान एउटै A4 पानामा छाप्ने</a>' : '') +
-      '<a class="btn grey" href="#/rsales?from=' + from + '&to=' + to + '">🏪 सेन्टर × सामान तालिका</a><a class="btn grey" href="#/rep/lakbook?from=' + from + '&to=' + to + '">📒 उत्पादन–चलान लकबुक</a><a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
+      '<a class="btn grey" href="#/rsales?from=' + from + '&to=' + to + '">🏪 शाखा × सामान तालिका</a><a class="btn grey" href="#/rep/lakbook?from=' + from + '&to=' + to + '">📒 उत्पादन–चलान लकबुक</a><a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
     after() {
       $('#srch').onchange = e => go('#/chalans?from=' + from + '&to=' + to + '&s=' + encodeURIComponent(e.target.value.trim()));
       bindRange('chalans', pf ? '&party=' + pf : '');
@@ -305,7 +305,7 @@ R.adjust = (id, q) => {
       '<div class="lb">के भयो?</div>' + choice('type', Object.entries(ADJ).map(([k, d]) => ({ v: k, label: d.name })), a.type, 'two') +
       selIn('item', '📦 सामान', allItems().map(i => ({ v: i.id, label: i.name + ' (' + (i.unit || '') + ') — स्टक ' + num(stockOf(i.id)) })), a.item) +
       numIn('qty', 'परिमाण', a.qty ? nd(a.qty) : '') +
-      '<div id="rp">' + selIn('party', '🏪 कुन सेन्टरबाट फिर्ता?', [{ v: '', label: '— छान्नुहोस् —' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), a.party) +
+      '<div id="rp">' + selIn('party', '🏪 कुन शाखाबाट फिर्ता?', [{ v: '', label: '— छान्नुहोस् —' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), a.party) +
       numIn('amount', '💰 खातामा घटाउने रकम (फिर्ता मूल्य)', a.amount ? nd(a.amount) : '') + '</div>' +
       txtIn('note', '📝 कारण / कैफियत', a.note) +
       '<button class="btn big green" id="save">💾 सेभ</button>' + (old ? '<button class="btn red" id="del">🗑️ मेटाउने</button>' : '') + '</form>' + (old ? stBox('adjusts', old) : lvl() > 2 ? '<p class="help">फिर्ता / समायोजन व्यवस्थापनले स्वीकृत गरेपछि मात्र स्टकमा मिल्छ।</p>' : ''),
@@ -319,7 +319,7 @@ R.adjust = (id, q) => {
       $('#save').onclick = async () => {
         const v = vals(f); const qty = r3(toNum(v.qty));
         if (!(qty > 0)) { toast('परिमाण लेख्नुहोस्'); return; }
-        if (v.type === 'ret' && !v.party) { toast('कुन सेन्टरबाट फिर्ता छान्नुहोस्'); return; }
+        if (v.type === 'ret' && !v.party) { toast('कुन शाखाबाट फिर्ता छान्नुहोस्'); return; }
         if (!(await saveTx('adjusts', Object.assign(old ? clone(old) : { id: 'a' + uid() }, { date: v.date, type: v.type, item: v.item, qty, party: v.type === 'ret' ? v.party : '', amount: v.type === 'ret' ? r2(toNum(v.amount)) : 0, note: v.note.trim() })))) return;
         toast('✔ सेभ भयो'); go('#/stock');
       };
@@ -336,7 +336,7 @@ R.chprint = (a, q) => {
   const per = +(S.settings.perSheet || 4);
   return {
     title: '🖨️ एउटै पानामा धेरै चलान',
-    html: rangeBar(from, to, 'chprint') + '<div class="card ctl">' + selIn('pf', 'सेन्टर', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
+    html: rangeBar(from, to, 'chprint') + '<div class="card ctl">' + selIn('pf', 'शाखा', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
       '<div class="card" id="perc"><div class="lb">एउटा A4 पानामा कति चलान?</div>' + choice('per', [2, 3, 4, 6].map(n => ({ v: String(n), label: nd(n) + ' वटा' })), String(per), 'four') +
       '<p class="help" id="pinfo"></p></div>' +
       (list.length ? '<div class="row2"><button type="button" class="btn grey" id="all">☑️ सबै छान्ने</button><button type="button" class="btn grey" id="none">⬜ कुनै नछान्ने</button></div>' +

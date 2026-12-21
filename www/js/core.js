@@ -2,7 +2,7 @@
 /* ========== Core: state, storage, formatting, widgets ========== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.0.4';
 
 // Every record has: id, u (last change time), by (user), del (true = deleted, kept so the delete reaches other phones)
 const COLS = ['items', 'parties', 'purchases', 'chalans', 'payments', 'adjusts', 'staff', 'attend', 'staffpay', 'work'];
@@ -253,7 +253,7 @@ function monthPicker(y, m) {
 }
 
 /* ---------- names ---------- */
-const PTYPE = { center: '🏪 सेन्टर', farm: '🐄 फार्म', other: '👤 अन्य ग्राहक', supplier: '🚚 सप्लायर' };
+const PTYPE = { center: '🏪 शाखा', farm: '🐄 फार्म', other: '👤 अन्य ग्राहक', supplier: '🚚 सप्लायर' };
 const itemName = id => { const i = anyId('items', id); return i ? i.name : '?'; };
 const itemUnit = id => { const i = anyId('items', id); return i ? i.unit || '' : ''; };
 const partyName = id => { const p = anyId('parties', id); return p ? p.name : '?'; };
@@ -279,7 +279,7 @@ const activeStaff = () => live('staff').filter(s => s.active !== false).sort(sor
 
 /* ---------- stock ---------- */
 const ADJ = {
-  ret: { name: '↩️ सेन्टरबाट फिर्ता', sign: 1, party: true },
+  ret: { name: '↩️ शाखाबाट फिर्ता', sign: 1, party: true },
   damage: { name: '🗑️ बिग्रेको / नष्ट', sign: -1 },
   use: { name: '🐄 आफ्नै प्रयोग', sign: -1 },
   plus: { name: '➕ गन्ती मिलान (बढी)', sign: 1 },

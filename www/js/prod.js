@@ -210,7 +210,7 @@ R.raw = () => {
 ACC.raw = 3;
 
 /* ---------- departments, warehouses, branches, expense kinds ---------- */
-const UT = { dept: '🏢 विभाग', wh: '🏬 गोदाम', branch: '🏭 शाखा' };
+const UT = { dept: '🏢 विभाग', wh: '🏬 गोदाम', branch: '🏭 कारखाना शाखा' };
 R.masters = () => {
   const list = (col, rows, extra) => rows.map(r => '<button class="lrow ed ' + (r.active === false ? 'off' : '') + '" data-c="' + col + '" data-id="' + r.id + '"><span class="nm"><b>' + esc(r.name) + '</b>' + (extra ? '<small>' + extra(r) + '</small>' : '') + '</span><span class="rt">✏️</span></button>').join('');
   return {
