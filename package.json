@@ -1,6 +1,6 @@
 {
   "name": "setidevi-dana",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "private": true,
   "description": "Feed (dana) stock, chalan to centers, center accounts and staff records for Setidevi dairy cooperative",
   "scripts": {

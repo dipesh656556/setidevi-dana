@@ -1,6 +1,19 @@
 'use strict';
 /* ========== English: the app is written in Nepali; with English chosen, everything shown is translated here ========== */
 const EN = {
+"धेरै चलान एउटै A4 पानामा छाप्ने": "Print several chalans on one A4",
+"यो दिनका चलान एउटै A4 पानामा छाप्ने": "Print this day's chalans on one A4",
+"एउटै पानामा धेरै चलान": "Several chalans per page",
+"एउटा A4 पानामा कति चलान?": "How many chalans on one A4 page?",
+"वटा": "each",
+"सबै छान्ने": "Select all",
+"कुनै नछान्ने": "Select none",
+"हेर्ने": "Preview",
+"पाना": "page(s)",
+"कम्तीमा एउटा चलान छान्नुहोस्": "Choose at least one chalan",
+"चलान मिलाउँदै…": "chalans being arranged\u2026",
+"मोबाइलमा: 📄 PDF बनाएर खोल्नुहोस् → ⋮ → Print। कम्प्युटरबाट web मा खोले सिधै 🖨️ प्रिन्ट गर्न मिल्छ।": "On a phone: make the \ud83d\udcc4 PDF, open it \u2192 \u22ee \u2192 Print. On a computer, the web version prints directly.",
+"प्रिन्ट गर्दा \"Scale: Default / 100%\" र \"Margins: Default\" राख्नुहोस्। काट्ने ठाउँमा धर्का छ।": "When printing keep \"Scale: Default / 100%\" and \"Margins: Default\". Dashed lines show where to cut.",
 "उत्पादन–चलान लकबुक": "Production-chalan register",
 "लकबुक": "Register",
 "मासिक मौज्दात सारांश": "Monthly stock summary",

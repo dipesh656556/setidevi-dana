@@ -183,3 +183,4 @@ main>.tbl{display:block;overflow-x:auto}
 .attb{grid-template-columns:repeat(4,42px);gap:4px}.attrow{gap:6px;padding:8px}.attrow .ot{width:54px;font-size:.9rem}.attrow>b{min-width:76px;overflow-wrap:anywhere;font-size:.95rem}
 .demobar select{max-width:118px}.demobar~.side{padding-top:124px}
 main>.tbl td:nth-child(2){min-width:130px}.stats b{font-size:.95rem}
+.chk .lrow{cursor:pointer}.chk input{width:26px;height:26px;flex:none;margin-right:6px}.sheetimg{width:100%;border:1px solid var(--line);box-shadow:0 2px 6px #0002;margin:6px 0 14px;background:#fff}

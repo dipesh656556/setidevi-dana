@@ -141,7 +141,7 @@ R.chview = id => {
       '<div class="kv"><span>भुक्तानी अवस्था</span><b>' + (ps ? PAYST[ps.st] + (ps.due > 0 ? ' ' + money(ps.due) : '') : '—') + '</b></div>' +
       '<div class="kv"><span>🚚 माल</span><b>' + (dl ? '✔ पुग्यो · ' + bsLabel(dl.date) : 'बाटोमा / पठाइएको') + '</b></div></div>' +
       (!dl && !NOT_COUNTED.includes(stOf(c)) ? '<button class="btn blue" id="dlv">✔ माल पुग्यो (डेलिभरी भयो)</button>' : '') +
-      '<button class="btn big green" id="sh">📤 WhatsApp / Messenger मा पठाउनुहोस्</button>' +
+      '<button class="btn big green" id="sh">📤 WhatsApp / Messenger मा पठाउनुहोस्</button><a class="btn grey" href="#/chprint?from=' + c.date + '&to=' + c.date + '">🖨️ यो दिनका चलान एउटै A4 पानामा छाप्ने</a>' +
       '<div class="row2">' + (ed ? '<a class="btn blue" href="#/chalan/' + c.id + '">✏️ सच्याउने</a>' : '<span class="btn grey">🔒 स्वीकृत</span>') + '<a class="btn grey" href="#/chalan/new?date=' + c.date + '">➕ अर्को चलान</a></div>' +
       '<a class="btn grey" href="#/party/' + c.party + '">📒 ' + esc(partyName(c.party)) + ' को खाता</a>' + stBox('chalans', c),
     after() { const db = $('#dlv'); if (db) db.onclick = () => { saveRec('acks', { id: 'dl_' + c.id, kind: 'dlv', date: BS.today(), uid: myId() }); toast('✔ भयो'); render(); }; $('#sh').onclick = () => showDoc(chalanSpec(c), 'Chalan-' + c.fy + '-' + c.no, chalanShareText(c)); },
@@ -159,7 +159,7 @@ R.chalans = (a, q) => {
       '<div class="card ctl">' + selIn('pf', 'सेन्टर', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
       '<div class="amtbox"><span>' + nd(list.length) + ' चलान</span><b>' + money(tot) + '</b></div>' + (list.length ? '<h3>📦 गएको परिमाण</h3>' : '') + qtyCards(list.filter(c => !NOT_COUNTED.includes(stOf(c)))) +
       (list.length ? list.map(c => listRow('#/chview/' + c.id, chalanNo(c), '<b>' + esc(partyName(c.party)) + '</b><small>' + (delivered(c) ? '✔ ' : '') + bsLabel(c.date) + ' · ' + esc(linesText(c.lines)) + '</small>', unitTotals(c.lines) + '<small>रु. ' + money(c.total, false) + '</small>' + stMini(c))).join('') : '<div class="empty">यो मितिमा चलान छैन</div><a class="btn blue" href="#/chalans?from=' + BS.fyStart(BS.fyOf(BS.today())) + '&to=' + BS.today() + '">📋 यो आ.व. का सबै चलान हेर्ने</a>') +
-      (list.length ? '<button class="btn blue" id="sh">📤 सूची फोटो बनाएर पठाउने</button>' : '') +
+      (list.length ? '<button class="btn blue" id="sh">📤 सूची फोटो बनाएर पठाउने</button><a class="btn blue" href="#/chprint?from=' + from + '&to=' + to + (pf ? '&party=' + pf : '') + (q.s ? '&s=' + encodeURIComponent(q.s) : '') + '">🖨️ धेरै चलान एउटै A4 पानामा छाप्ने</a>' : '') +
       '<a class="btn grey" href="#/rsales?from=' + from + '&to=' + to + '">🏪 सेन्टर × सामान तालिका</a><a class="btn grey" href="#/rep/lakbook?from=' + from + '&to=' + to + '">📒 उत्पादन–चलान लकबुक</a><a class="btn big green" href="#/chalan/new">➕ नयाँ चलान</a>',
     after() {
       $('#srch').onchange = e => go('#/chalans?from=' + from + '&to=' + to + '&s=' + encodeURIComponent(e.target.value.trim()));
@@ -324,6 +324,42 @@ R.adjust = (id, q) => {
         toast('✔ सेभ भयो'); go('#/stock');
       };
       const d = $('#del'); if (d) d.onclick = async () => { if (await ask('मेटाउने?')) { if (await delTx('adjusts', old.id)) history.back(); } };
+    },
+  };
+};
+
+/* ---------- print several chalans on one A4 sheet ---------- */
+ACC.chprint = 3;
+R.chprint = (a, q) => {
+  const [from, to] = getRange(q), pf = q.party || '', sq = (q.s || '').trim().toLowerCase();
+  const list = cnt('chalans').filter(c => inRange(c.date, from, to) && (!pf || c.party === pf) && (!sq || (chalanNo(c) + ' ' + partyName(c.party) + ' ' + (c.vehicle || '')).toLowerCase().includes(sq))).sort((x, y) => byDate(x, y) || x.no - y.no);
+  const per = +(S.settings.perSheet || 4);
+  return {
+    title: '🖨️ एउटै पानामा धेरै चलान',
+    html: rangeBar(from, to, 'chprint') + '<div class="card ctl">' + selIn('pf', 'सेन्टर', [{ v: '', label: 'सबै' }].concat(customers().map(p => ({ v: p.id, label: p.name }))), pf) + '</div>' +
+      '<div class="card" id="perc"><div class="lb">एउटा A4 पानामा कति चलान?</div>' + choice('per', [2, 3, 4, 6].map(n => ({ v: String(n), label: nd(n) + ' वटा' })), String(per), 'four') +
+      '<p class="help" id="pinfo"></p></div>' +
+      (list.length ? '<div class="row2"><button type="button" class="btn grey" id="all">☑️ सबै छान्ने</button><button type="button" class="btn grey" id="none">⬜ कुनै नछान्ने</button></div>' +
+        '<div class="chk">' + list.map(c => '<label class="lrow"><input type="checkbox" value="' + c.id + '" checked><span class="no">' + chalanNo(c) + '</span><span class="nm"><b>' + esc(partyName(c.party)) + '</b><small>' + bsLabel(c.date) + ' · ' + esc(linesText(c.lines)) + '</small></span></label>').join('') + '</div>' +
+        '<div class="acts"><button class="btn green" id="pv">👁️ हेर्ने</button><button class="btn blue" id="pdf">📄 PDF</button>' + (!isNative() ? '<button class="btn blue" id="pr">🖨️ प्रिन्ट</button>' : '') + '</div>' +
+        (isNative() ? '<p class="help">📱 मोबाइलमा: 📄 PDF बनाएर खोल्नुहोस् → ⋮ → Print। कम्प्युटरबाट web मा खोले सिधै 🖨️ प्रिन्ट गर्न मिल्छ।</p>' : '<p class="help">प्रिन्ट गर्दा "Scale: Default / 100%" र "Margins: Default" राख्नुहोस्। काट्ने ठाउँमा धर्का छ।</p>') + '<div id="prev"></div>'
+        : '<div class="empty">यो मितिमा चलान छैन</div>'),
+    after() {
+      bindRange('chprint', pf ? '&party=' + pf : ''); $('select[name=pf]').onchange = e => go('#/chprint?from=' + from + '&to=' + to + (e.target.value ? '&party=' + e.target.value : ''));
+      if (!list.length) return;
+      const picked = () => $$('.chk input:checked').map(i => byId('chalans', i.value)).filter(Boolean), n = () => +vals($('#perc')).per || 4;
+      const info = () => { const k = picked().length; $('#pinfo').textContent = nd(k) + ' चलान → ' + nd(Math.ceil(k / n())) + ' पाना'; };
+      $$('input[name=per]').forEach(i => i.addEventListener('change', () => { S.settings.perSheet = n(); persist(); info(); }));
+      $('.chk').onchange = info; $('#all').onclick = () => { $$('.chk input').forEach(i => i.checked = true); info(); }; $('#none').onclick = () => { $$('.chk input').forEach(i => i.checked = false); info(); }; info();
+      let busy = false;
+      const make = async () => {
+        const cs = picked(); if (!cs.length) { toast('कम्तीमा एउटा चलान छान्नुहोस्'); return null; } if (busy) return null; busy = true;
+        toast('⏳ ' + nd(cs.length) + ' चलान मिलाउँदै…'); try { const cv = []; for (const c of cs) cv.push(await renderDoc(chalanSpec(c), 1.3)); return await billSheets(cv, n()); } finally { busy = false; }
+      };
+      const fn = () => 'Chalan-' + from + (from !== to ? '-' + to : '') + '-' + n() + 'perA4';
+      $('#pv').onclick = async () => { const s = await make(); if (s) $('#prev').innerHTML = s.list.map((c, i) => '<div class="lb">पाना ' + nd(i + 1) + ' / ' + nd(s.list.length) + '</div><img class="sheetimg" src="' + c.toDataURL('image/jpeg', 0.8) + '">').join(''); };
+      $('#pdf').onclick = async () => { const s = await make(); if (s) await saveBin(fn() + '.pdf', b64(pdfFromCanvases(s.list, s.PW, s.PH, 0)), 'application/pdf'); };
+      const pr = $('#pr'); if (pr) pr.onclick = async () => { const s = await make(); if (s) printCanvases(s.list, s.land, '0'); };
     },
   };
 };
