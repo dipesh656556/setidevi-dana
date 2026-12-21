@@ -11,7 +11,7 @@ function render() {
   let [route, arg, q] = parseHash();
   closeModal();
   if (cloud().locked && !isDemo()) route = 'cloud';                       // signed out: nothing is shown until login
-  if (!R[route] || lvl() > (ACC[route] || 4)) route = 'home';
+  if (!R[route] || (isBr() ? !BR_OK.includes(route) : lvl() > (ACC[route] || 4))) route = 'home';
   const fn = R[route];
   let v; try { v = fn(arg, q); } catch (e) { console.error(e); v = { title: 'त्रुटि', html: '<div class="alert red">' + esc(e.message) + '</div>' }; }
   document.body.classList.toggle('big', !!S.settings.big);
@@ -73,7 +73,7 @@ function bindLines(onChange) {
 /* ---------- chalan ---------- */
 R.chalan = (id, q) => {
   const old = id && id !== 'new' ? byId('chalans', id) : null;
-  const c = old ? JSON.parse(JSON.stringify(old)) : { date: q.date || BS.today(), party: q.party || '', lines: [], vehicle: '', driver: '', recv: '', note: '' };
+  const c = old ? JSON.parse(JSON.stringify(old)) : { date: q.date || BS.today(), party: q.party || '', lines: [], vehicle: S.settings.vehicle === undefined ? VEH0 : S.settings.vehicle, driver: '', recv: '', note: '' };
   if (window._draft) { Object.assign(c, window._draft); window._draft = null; }
   if (q.party) c.party = q.party;
   const parties = customers().filter(p => p.active !== false || p.id === c.party);
@@ -86,7 +86,7 @@ R.chalan = (id, q) => {
       '<div class="lb">📦 सामान र परिमाण</div>' + linesBox(c.lines, 'saleRate', true) +
       numIn('disc', '🏷️ छुट रकम (भए)', c.disc ? nd(c.disc) : '') +
       '<div class="amtbox"><span>जम्मा रकम <small id="kgt"></small></span><b id="tot">' + money(0) + '</b></div>' +
-      '<div class="row2">' + txtIn('vehicle', '🚚 सवारी नं.', c.vehicle) + selIn('driver', '👷 लैजाने कर्मचारी', staffOpts, c.driver) + '</div>' +
+      '<div class="row2">' + txtIn('vehicle', '🚚 सवारी नं.', c.vehicle, 'list="vlist" autocomplete="off"') + '<datalist id="vlist">' + [...new Set([S.settings.vehicle || VEH0].concat(live('chalans').map(x => (x.vehicle || '').trim()).filter(Boolean)))].slice(0, 20).map(v => '<option value="' + esc(v) + '">').join('') + '</datalist>' + selIn('driver', '👷 लैजाने कर्मचारी', staffOpts, c.driver) + '</div>' +
       numIn('recv', '💵 अहिले नगद प्राप्त (भए)', c.recv ? nd(c.recv) : '') + txtIn('note', '📝 कैफियत', c.note) +
       '<details class="more"' + (c.addr || c.contact || c.from || c.dest ? ' open' : '') + '><summary>➕ ठेगाना, फोन, कहाँबाट / कहाँसम्म</summary><div class="row2">' + txtIn('addr', '📍 पाउनेको ठेगाना', c.addr) + txtIn('contact', '📞 फोन', c.contact, 'inputmode="tel"') + selIn('from', '🏬 कहाँबाट पठाएको', [{ v: '', label: '—' }].concat(unitsOf('wh').map(w => ({ v: w.id, label: w.name }))), c.from) + txtIn('dest', '🏁 कहाँ पुग्ने', c.dest) + '</div></details>' +
       '<button class="btn big green" id="save">💾 सेभ र 📤 पठाउने</button>' +
@@ -138,12 +138,12 @@ R.chview = id => {
       sp.after.map(a => '<div class="kv ' + (a[2] ? 'strong' : '') + '"><span>' + a[0] + '</span><b>' + a[1] + '</b></div>').join('') +
       (c.vehicle || c.driver ? '<p class="help">🚚 ' + esc([c.vehicle, c.driver ? staffName(c.driver) : ''].filter(Boolean).join(' / ')) + '</p>' : '') +
       (c.addr || c.contact ? '<p class="help">📍 ' + esc([c.addr, c.contact].filter(Boolean).join(' · ')) + '</p>' : '') + (c.from || c.dest ? '<p class="help">🏬 ' + esc(unitName(c.from) || '—') + ' → ' + esc(c.dest || partyName(c.party)) + '</p>' : '') + (c.note ? '<p class="help">📝 ' + esc(c.note) + '</p>' : '') +
-      '<div class="kv"><span>भुक्तानी अवस्था</span><b>' + (ps ? PAYST[ps.st] + (ps.due > 0 ? ' ' + money(ps.due) : '') : '—') + '</b></div>' +
+      (isBr() ? '' : '<div class="kv"><span>भुक्तानी अवस्था</span><b>' + (ps ? PAYST[ps.st] + (ps.due > 0 ? ' ' + money(ps.due) : '') : '—') + '</b></div>') +
       '<div class="kv"><span>🚚 माल</span><b>' + (dl ? '✔ पुग्यो · ' + bsLabel(dl.date) : 'बाटोमा / पठाइएको') + '</b></div></div>' +
       (!dl && !NOT_COUNTED.includes(stOf(c)) ? '<button class="btn blue" id="dlv">✔ माल पुग्यो (डेलिभरी भयो)</button>' : '') +
       '<button class="btn big green" id="sh">📤 WhatsApp / Messenger मा पठाउनुहोस्</button><a class="btn grey" href="#/chprint?from=' + c.date + '&to=' + c.date + '">🖨️ यो दिनका चलान एउटै A4 पानामा छाप्ने</a>' +
       '<div class="row2">' + (ed ? '<a class="btn blue" href="#/chalan/' + c.id + '">✏️ सच्याउने</a>' : '<span class="btn grey">🔒 स्वीकृत</span>') + '<a class="btn grey" href="#/chalan/new?date=' + c.date + '">➕ अर्को चलान</a></div>' +
-      '<a class="btn grey" href="#/party/' + c.party + '">📒 ' + esc(partyName(c.party)) + ' को खाता</a>' + stBox('chalans', c),
+      (isBr() ? '' : '<a class="btn grey" href="#/party/' + c.party + '">📒 ' + esc(partyName(c.party)) + ' को खाता</a>' + stBox('chalans', c)),
     after() { const db = $('#dlv'); if (db) db.onclick = () => { saveRec('acks', { id: 'dl_' + c.id, kind: 'dlv', date: BS.today(), uid: myId() }); toast('✔ भयो'); render(); }; $('#sh').onclick = () => showDoc(chalanSpec(c), 'Chalan-' + c.fy + '-' + c.no, chalanShareText(c)); },
   };
 };

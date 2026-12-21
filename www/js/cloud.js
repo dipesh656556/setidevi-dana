@@ -2,8 +2,8 @@
 /* ========== Online: one shared Google Sheet for every phone (phone + PIN login) ========== */
 const SYNC_COLS = COLS.concat(['conf']);
 // an older server does not know the new kinds of record: keep them waiting on the phone until it is updated
-const srvOld = () => loggedIn() && !!cloud().lastSync && !(cloud().srv >= 2);
-const canSend = k => cloud().srv >= 2 || !NEW_COLS.includes(k.slice(0, k.indexOf(':')));
+const srvOld = () => loggedIn() && !!cloud().lastSync && !(cloud().srv >= 3);
+const canSend = k => { const c = k.slice(0, k.indexOf(':')), v = cloud().srv || 0; return NEW3.includes(c) ? v >= 3 : v >= 2 || !NEW_COLS.includes(c); };
 const cloud = () => (S.cloud = S.cloud || { url: '', phone: '', token: '', name: '', role: '', cursor: 0, lastSync: '', lastError: '' });
 const cloudUrl = () => (typeof CLOUD_URL !== 'undefined' && CLOUD_URL) || cloud().url || '';
 const loggedIn = () => !isDemo() && !!(cloud().token && cloud().phone);
@@ -34,11 +34,13 @@ function cloudView(col, r) {
     case 'msgs': return { date: r.date, kind: MK[r.kind], to: toName(r.to), title: r.title, text: r.text, due: r.due };
     case 'acks': return { kind: r.kind === 'dlv' ? 'डेलिभरी' : 'निर्देशन', status: r.st || '', note: r.note || '' };
     case 'audits': return { date: r.date, kind: r.col, record: r.rid, action: r.act, reason: r.why };
+    case 'bitems': return { name: r.name, category: (BCAT[r.cat] || ''), variant: r.variant, unit: r.unit, active: r.active === false ? 'no' : 'yes' };
+    case 'bmoves': return { date: r.date, branch: brName(r.branch), item: bitemName(r.item), kind: (BMK[r.kind] || {}).name, qty: r.qty, to_branch: r.to ? brName(r.to) : '', note: r.note };
     case 'conf': return { org: r.org, addr: r.addr, phone: r.phone, pan: r.pan };
   }
   return {};
 }
-const CONF_KEYS = ['org', 'addr', 'phone', 'pan', 'labourMode', 'deadline', 'cashOpen', 'bankOpen', 'unusual', 'boraKg'];
+const CONF_KEYS = ['org', 'addr', 'phone', 'pan', 'labourMode', 'deadline', 'cashOpen', 'bankOpen', 'unusual', 'boraKg', 'vehicle'];
 function pushSettings() {
   const st = S.settings; S.conf = S.conf || [];
   const o = { id: 'org' }; CONF_KEYS.forEach(k => { o[k] = st[k]; }); saveRec('conf', o);
@@ -104,7 +106,7 @@ async function cloudSync(manual) {
         c.role = res.role; c.dept = res.dept || ''; wipeSynced(); c.cursor = 0; more = true;
       }
     }
-    applyConf(); if (lvl() <= 3) fixDupChalans();
+    applyConf(); if (lvl() <= 3) fixDupChalans(); migrate3();
     _cc.clear(); await sendPhotos(); localNotify();
     if (lvl() <= 2 && c.srv >= 2 && res0.backup) cloudCall({ action: 'backup', phone: c.phone, token: c.token }).catch(() => {});
     c.lastSync = new Date().toISOString(); c.lastError = '';
@@ -118,7 +120,7 @@ async function cloudSync(manual) {
     refreshCloudBadge(); return false;
   } finally { syncing = false; }
 }
-function wipeSynced() { const keep = r => r.u && r.u < '2001'; SYNC_COLS.forEach(col => { S[col] = (S[col] || []).filter(r => keep(r) || S.dirty[col + ':' + r.id]); }); S.settings.seeded = S.settings.seeded2 = false; seed(); _cc.clear(); }
+function wipeSynced() { const keep = r => r.u && r.u < '2001'; SYNC_COLS.forEach(col => { S[col] = (S[col] || []).filter(r => keep(r) || S.dirty[col + ':' + r.id]); }); S.settings.seeded = S.settings.seeded2 = S.settings.seeded3 = false; seed(); _cc.clear(); }
 async function sendPhotos() {
   const c = cloud(); if (!(c.srv >= 2)) return;
   for (const id of Object.keys(S.fileq || {}).slice(0, 10)) {
@@ -185,7 +187,7 @@ R.cloud = () => {
   }
   return {
     title: '☁️ अनलाइन',
-    html: cloudBadge() + '<div class="card"><div class="kv"><span>👤 ' + esc(c.name) + ' <small>' + LVNAME[lvl()] + (c.dept ? ' · ' + esc(unitName(c.dept)) : '') + '</small>' + '</span><b>📞 ' + nd(c.phone) + '</b></div>' +
+    html: cloudBadge() + '<div class="card"><div class="kv"><span>👤 ' + esc(c.name) + ' <small>' + roleName(myRole()) + (c.dept ? ' · ' + esc(placeName(c.dept)) : '') + '</small>' + '</span><b>📞 ' + nd(c.phone) + '</b></div>' +
       '<div class="kv"><span>⏳ पठाउन बाँकी</span><b>' + nd(pendingCount()) + '</b></div>' +
       '<p class="help">अन्तिम सिंक: ' + (c.lastSync ? new Date(c.lastSync).toLocaleString('en-GB') : '—') + '</p>' +
       '<button class="btn big green" id="sync">🔄 अहिले सिंक गर्ने</button><button class="btn grey" id="full">⬇️ सबै डाटा फेरि तान्ने</button></div>' +

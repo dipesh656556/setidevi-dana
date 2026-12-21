@@ -1,14 +1,14 @@
 'use strict';
 /* ========== Dashboard, navigation, sample-data mode ========== */
 // [route, icon, name, lowest level]
-const NAV = [['home', '🏠', 'ड्यासबोर्ड', 4], ['prods', '🏭', 'उत्पादन', 4], ['machines', '⚙️', 'मेसिन', 4], ['raw', '🌽', 'कच्चा पदार्थ', 3], ['stock', '📦', 'स्टक', 3], ['expenses', '💸', 'खर्च', 4], ['costing', '🧮', 'प्रति बोरा लागत', 2], ['attend', '🗓️', 'हाजिरी', 4], ['staff', '👷', 'कर्मचारी / ज्याला', 3], ['chalans', '🧾', 'चलान', 3], ['sales', '💰', 'बिक्री', 3], ['parties', '📒', 'खाता', 3], ['reports', '📊', 'रिपोर्ट', 3], ['inbox', '📨', 'रिपोर्ट र निर्देशन', 4], ['approvals', '✅', 'स्वीकृति', 3], ['notices', '🔔', 'सूचना', 4], ['users', '👥', 'प्रयोगकर्ता', 1], ['settings', '⚙️', 'सेटिङ', 4]];
-const myNav = () => NAV.filter(n => lvl() <= n[3]);
+const NAV = [['home', '🏠', 'ड्यासबोर्ड', 4], ['prods', '🏭', 'उत्पादन', 4], ['machines', '⚙️', 'मेसिन', 4], ['raw', '🌽', 'कच्चा पदार्थ', 3], ['stock', '📦', 'स्टक', 3], ['expenses', '💸', 'खर्च', 4], ['costing', '🧮', 'प्रति बोरा लागत', 2], ['attend', '🗓️', 'हाजिरी', 4], ['staff', '👷', 'कर्मचारी / ज्याला', 3], ['chalans', '🧾', 'चलान', 3], ['sales', '💰', 'बिक्री', 3], ['parties', '📒', 'खाता', 3], ['reports', '📊', 'रिपोर्ट', 3], ['inbox', '📨', 'रिपोर्ट र निर्देशन', 4], ['binv', '🪑', 'शाखाको सामान', 3], ['approvals', '✅', 'स्वीकृति', 3], ['notices', '🔔', 'सूचना', 4], ['users', '👥', 'प्रयोगकर्ता', 1], ['settings', '⚙️', 'सेटिङ', 4]];
+const myNav = () => isBr() ? NAV.filter(n => ['home', 'binv', 'chalans', 'inbox', 'notices', 'settings'].includes(n[0])) : NAV.filter(n => lvl() <= n[3]);
 const badge = n => n ? '<em>' + nd(n > 99 ? '99+' : n) + '</em>' : '';
 function navCounts() { return { approvals: lvl() <= 3 ? pendingFor().length : 0, notices: newNotices().length }; }
 function sideNav(route) { const c = navCounts(); return '<nav class="side">' + myNav().map(n => '<a class="' + (route === n[0] ? 'on' : '') + '" href="#/' + n[0] + '"><span>' + n[1] + '</span>' + n[2] + badge(c[n[0]]) + '</a>').join('') + '</nav>'; }
 function bottomNav(route) {
-  const c = navCounts(), it = lvl() <= 2 ? ['home', 'prods', 'approvals', 'reports'] : lvl() === 3 ? ['home', 'prods', 'chalans', 'approvals'] : ['home', 'prods', 'expenses', 'inbox'];
-  return '<nav class="bot">' + it.map(k => NAV.find(n => n[0] === k)).map(n => '<a class="' + (route === n[0] ? 'on' : '') + '" href="#/' + n[0] + '"><span>' + n[1] + '</span>' + (n[0] === 'inbox' ? 'रिपोर्ट' : n[2]) + badge(c[n[0]]) + '</a>').join('') + '<a class="' + (route === 'menu' ? 'on' : '') + '" href="#/menu"><span>☰</span>सबै</a></nav>';
+  const c = navCounts(), it = isBr() ? ['home', 'binv', 'inbox', 'notices'] : lvl() <= 2 ? ['home', 'prods', 'approvals', 'reports'] : lvl() === 3 ? ['home', 'prods', 'chalans', 'approvals'] : ['home', 'prods', 'expenses', 'inbox'];
+  return '<nav class="bot">' + it.map(k => NAV.find(n => n[0] === k)).map(n => '<a class="' + (route === n[0] ? 'on' : '') + '" href="#/' + n[0] + '"><span>' + n[1] + '</span>' + (n[0] === 'inbox' ? (isBr() ? 'माग' : 'रिपोर्ट') : n[0] === 'binv' ? 'सामान' : n[2]) + badge(c[n[0]]) + '</a>').join('') + '<a class="' + (route === 'menu' ? 'on' : '') + '" href="#/menu"><span>☰</span>सबै</a></nav>';
 }
 R.menu = () => { const c = navCounts(); return { title: '☰ सबै विभाग', html: '<div class="mgrid">' + myNav().map(n => '<a href="#/' + n[0] + '"><span>' + n[1] + '</span>' + n[2] + badge(c[n[0]]) + '</a>').join('') + '</div>' }; };
 const kpi = (l, v, s, href, cls = '') => '<a class="kpi ' + cls + '" href="' + href + '"><span>' + l + '</span><b>' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</a>';
@@ -16,6 +16,7 @@ const kpi = (l, v, s, href, cls = '') => '<a class="kpi ' + cls + '" href="' + h
 R.home = (a, q) => {
   const td = BS.today(), l = lvl(), head = cloudBadge() + '<a class="todaycard" href="#/' + (l <= 2 ? 'rep/mg_day' : 'prods?from=' + td + '&to=' + td) + '"><div class="big-date">' + bsLabel(td, true) + '</div><small>' + (S.settings.cal === 'ad' ? nd(td) : adLabel(td)) + '</small></a>';
   const nw = newNotices().filter(n => !n.id.startsWith('pend')), alerts = nw.slice(0, 4).map(x => '<a class="ntc ' + x.sev + ' new" href="' + x.href + '"><span>' + x.ic + '</span><b>' + esc(x.text) + '</b></a>').join('') + (nw.length > 4 ? '<a class="btn grey" href="#/notices">🔔 सबै सूचना (' + nd(nw.length) + ')</a>' : '');
+  if (isBr()) return brHome(head, alerts);
   if (l === 4) {
     const mp = DAY(td, isMine), rp = live('reports').filter(r => isMine(r) && r.date === td);
     return { title: 'दाना व्यवस्थापन', html: head + alerts + '<div class="stats"><div><span>आज भरेको उत्पादन</span><b>' + num(sumBy(mp, 'bora')) + ' बोरा</b></div><div><span>आजको हाजिरी</span><b>' + nd(activeStaff().filter(s => attOf(s.id, td)).length) + '/' + nd(activeStaff().length) + '</b></div><div><span>आजको रिपोर्ट</span><b>' + (rp.length ? '✅' : '⏳') + '</b></div></div>' +
@@ -59,18 +60,18 @@ R.org = () => {
   const st = S.settings;
   return {
     title: '🏢 संस्था र नियम',
-    html: '<form id="f" class="card" onsubmit="return false"><div class="lb">🏢 चलानमा देखिने संस्थाको विवरण</div>' + txtIn('org', 'संस्थाको नाम', st.org) + txtIn('addr', 'ठेगाना', st.addr) + '<div class="row2">' + txtIn('phone', 'फोन', st.phone, 'inputmode="tel"') + txtIn('pan', 'प्यान नं.', st.pan) + '</div>' +
+    html: '<form id="f" class="card" onsubmit="return false"><div class="lb">🏢 चलानमा देखिने संस्थाको विवरण</div>' + txtIn('org', 'संस्थाको नाम', st.org) + txtIn('addr', 'ठेगाना', st.addr) + '<div class="row2">' + txtIn('phone', 'फोन', st.phone, 'inputmode="tel"') + txtIn('pan', 'प्यान नं.', st.pan) + '</div>' + txtIn('vehicle', '🚚 नयाँ चलानमा आफैं भरिने सवारी', st.vehicle === undefined ? VEH0 : st.vehicle) +
       fld('⏰ दैनिक रिपोर्ट पठाउने अन्तिम समय', '<input class="inp" type="time" name="deadline" value="' + esc(st.deadline || '17:00') + '">') + '<div class="row2">' + numIn('cashOpen', '💵 सुरुको नगद', st.cashOpen ? nd(st.cashOpen) : '') + numIn('bankOpen', '🏦 सुरुको बैंक', st.bankOpen ? nd(st.bankOpen) : '') + numIn('boraKg', 'कच्चा पदार्थको १ बोरा = केजी', nd(st.boraKg || 50)) + numIn('unusual', 'औसतको कति गुणा खर्च असामान्य?', nd(st.unusual || 2)) + '</div><button class="btn big green" id="save">💾 सेभ</button></form>',
-    after() { $('#save').onclick = () => { const v = vals($('#f')); Object.assign(st, { org: v.org.trim(), addr: v.addr.trim(), phone: v.phone.trim(), pan: v.pan.trim(), deadline: v.deadline || '17:00', cashOpen: r2(toNum(v.cashOpen)), bankOpen: r2(toNum(v.bankOpen)), boraKg: toNum(v.boraKg) || 50, unusual: toNum(v.unusual) || 2 }); pushSettings(); persist(); setupReminder(); toast('✔ सेभ भयो'); history.back(); }; },
+    after() { $('#save').onclick = () => { const v = vals($('#f')); Object.assign(st, { org: v.org.trim(), addr: v.addr.trim(), phone: v.phone.trim(), pan: v.pan.trim(), vehicle: v.vehicle.trim(), deadline: v.deadline || '17:00', cashOpen: r2(toNum(v.cashOpen)), bankOpen: r2(toNum(v.bankOpen)), boraKg: toNum(v.boraKg) || 50, unusual: toNum(v.unusual) || 2 }); pushSettings(); persist(); setupReminder(); toast('✔ सेभ भयो'); history.back(); }; },
   };
 };
 ACC.settings = 4;
 
 /* ---------- sample data: its own store on the phone, never uploaded, always marked ---------- */
 async function toggleDemo() { await flush(); try { if (isDemo()) localStorage.removeItem('dana_demo'); else localStorage.setItem('dana_demo', '1'); } catch (e) { toast('यो ब्राउजरमा मिल्दैन'); return; } location.hash = '#/home'; location.reload(); }
-const DEMO_USERS = [['9800000001', 'मालिक (नमुना)', 'admin', ''], ['9800000002', 'व्यवस्थापक (नमुना)', 'top', ''], ['9800000003', 'सुपरभाइजर (नमुना)', 'sup', 'u_prod'], ['9800000004', 'अपरेटर (नमुना)', 'op', 'u_prod']];
+const DEMO_USERS = [['9800000001', 'मालिक (नमुना)', 'admin', ''], ['9800000002', 'व्यवस्थापक (नमुना)', 'top', ''], ['9800000003', 'सुपरभाइजर (नमुना)', 'sup', 'u_prod'], ['9800000004', 'अपरेटर (नमुना)', 'op', 'u_prod'], ['9800000005', 'देउराली शाखा प्रमुख (नमुना)', 'br', 'p_c1']];
 function demoAs(i) { const u = DEMO_USERS[i]; Object.assign(cloud(), { phone: u[0], name: u[1], role: u[2], dept: u[3] }); persist(); }
-function demoBar() { if (!isDemo()) return ''; return '<div class="demobar">🧪 <b>नमुना डाटा</b> — साँचो रेकर्ड होइन<select id="demoas">' + DEMO_USERS.map((u, i) => '<option value="' + i + '"' + (cloud().role === u[2] ? ' selected' : '') + '>' + LVNAME[LV[u[2]]] + '</option>').join('') + '</select><button id="demox">✖ बाहिर</button></div>'; }
+function demoBar() { if (!isDemo()) return ''; return '<div class="demobar">🧪 <b>नमुना डाटा</b> — साँचो रेकर्ड होइन<select id="demoas">' + DEMO_USERS.map((u, i) => '<option value="' + i + '"' + (cloud().role === u[2] ? ' selected' : '') + '>' + roleName(u[2]) + '</option>').join('') + '</select><button id="demox">✖ बाहिर</button></div>'; }
 document.addEventListener('change', e => { if (e.target.id === 'demoas') { demoAs(+e.target.value); if (location.hash === '#/home') render(); else location.hash = '#/home'; } });
 document.addEventListener('click', e => { if (e.target.id === 'demox') toggleDemo(); });
 function buildDemo() {

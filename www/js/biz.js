@@ -3,13 +3,18 @@
 
 /* ---------- levels ---------- */
 // 1 owner / super admin · 2 top management · 3 department manager / supervisor · 4 operator / employee
-const LV = { admin: 1, top: 2, sup: 3, staff: 3, op: 4 };
+const LV = { admin: 1, top: 2, sup: 3, staff: 3, op: 4, br: 4 };
 const LVNAME = { 1: '👑 मालिक / एडमिन', 2: '🏢 उच्च व्यवस्थापन', 3: '👔 सुपरभाइजर / विभाग प्रमुख', 4: '👷 अपरेटर / कर्मचारी' };
-const ROLES = [{ v: 'admin', label: LVNAME[1] }, { v: 'top', label: LVNAME[2] }, { v: 'sup', label: LVNAME[3] }, { v: 'op', label: LVNAME[4] }];
+const ROLES = [{ v: 'admin', label: LVNAME[1] }, { v: 'top', label: LVNAME[2] }, { v: 'sup', label: LVNAME[3] }, { v: 'op', label: LVNAME[4] }, { v: 'br', label: '🏪 शाखा प्रमुख' }];
+const roleName = r => r === 'br' ? '🏪 शाखा प्रमुख' : LVNAME[LV[r] || 4];
+// a branch manager sees only the own branch: its things, the dana chalans it got, messages
+const isBr = () => (isDemo() ? cloud().role : cloud().role) === 'br';
+const myBranch = () => isBr() ? cloud().dept || '' : '';
+const BR_OK = ['home', 'binv', 'bmove', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'chalans', 'chview', 'rep', 'reports'];
 function lvl() {
   const c = cloud(); return c.role ? LV[c.role] || 4 : 1;   // a phone that was never connected is its owner's own book
 }
-const myRole = () => ({ 1: 'admin', 2: 'top', 3: 'sup', 4: 'op' }[lvl()]);
+const myRole = () => isBr() ? 'br' : ({ 1: 'admin', 2: 'top', 3: 'sup', 4: 'op' }[lvl()]);
 const myDept = () => cloud().dept || '';
 // lowest level that may open each screen (not listed = everyone)
 const ACC = {
@@ -218,11 +223,11 @@ function hoursBetween(a, b) { const t = x => { const m = /^(\d{1,2}):(\d{2})$/.e
 const DAY = (b, q) => cnt('prods').filter(p => p.date === b && (!q || q(p)));
 
 /* ---------- instructions ---------- */
-const MK = { instr: '📢 निर्देशन', target: '🎯 उत्पादन लक्ष्य', plan: '🗓️ कार्य योजना', restrict: '🚫 खर्च नियन्त्रण', stock: '📦 स्टक निर्देशन', notice: '📌 सूचना', remind: '⏰ सम्झौटी', task: '☑️ काम' };
+const MK = { instr: '📢 निर्देशन', target: '🎯 उत्पादन लक्ष्य', plan: '🗓️ कार्य योजना', restrict: '🚫 खर्च नियन्त्रण', stock: '📦 स्टक निर्देशन', notice: '📌 सूचना', remind: '⏰ सम्झौटी', task: '☑️ काम', req: '🙋 माग / अनुरोध' };
 const forMe = m => { if (isMine(m)) return false; const t = m.to || 'all'; return t === 'all' || t === 'r:' + myRole() || (myDept() && t === 'd:' + myDept()) || t === 'u:' + myId(); };
 const ackId = (m, who = myId()) => 'm_' + m.id + '_' + who;
 const ackOf = (m, who) => byId('acks', ackId(m, who));
-function toName(t) { if (!t || t === 'all') return 'सबैलाई'; const v = t.slice(2); return t[0] === 'r' ? LVNAME[LV[v]] : t[0] === 'd' ? '🏢 ' + unitName(v) : '👤 ' + userName(v); }
+function toName(t) { if (!t || t === 'all') return 'सबैलाई'; const v = t.slice(2); return t[0] === 'r' ? roleName(v) : t[0] === 'd' ? '🏢 ' + unitName(v) : '👤 ' + userName(v); }
 const userName = ph => { const u = (S.users || []).find(x => x.id === ph); return u ? u.name : ph; };
 
 /* ---------- alerts ---------- */
@@ -259,7 +264,7 @@ function notices() {
   live('msgs').filter(forMe).forEach(m => { const a = ackOf(m); if (!a || a.st !== 'done') add('msg' + m.id, '📢', (MK[m.kind] || '') + ': ' + m.title + (m.due ? ' (' + bsLabel(m.due) + ' सम्म)' : ''), '#/msg/' + m.id, m.due && m.due < td ? 'bad' : 'info'); });
   live('comments').filter(c => c.to === myId() && !isMine(c) && c.date >= BS.addDays(td, -7)).forEach(c => { const r = byId(c.col, c.rid); if (r) add('cm' + c.id, '💬', c.by + ': ' + c.text, txHref(c.col, r)); });
   const late = new Date().toTimeString().slice(0, 5) >= (S.settings.deadline || '17:00');
-  if (l >= 3 && late && !live('reports').some(r => isMine(r) && r.date === td)) add('dl' + td, '⏰', 'आजको रिपोर्ट पठाउन बाँकी छ', '#/report/new', 'warn');
+  if (l >= 3 && !isBr() && late && !live('reports').some(r => isMine(r) && r.date === td)) add('dl' + td, '⏰', 'आजको रिपोर्ट पठाउन बाँकी छ', '#/report/new', 'warn');
   if (l <= 3) {
     const pe = pendingFor(); if (pe.length) add('pend' + pe.length + pe[pe.length - 1].r.id, '✅', nd(pe.length) + ' रेकर्ड स्वीकृति / जाँचको लागि बाँकी', '#/approvals', 'warn');
     lowStock().forEach(i => add('low' + i.id + td, '📦', (isFG(i) ? 'तयारी माल कम: ' : 'कच्चा पदार्थ कम — मगाउनुहोस्: ') + i.name + ' (' + num(stockOf(i.id)) + ' ' + i.unit + ')', '#/item/' + i.id, 'bad'));

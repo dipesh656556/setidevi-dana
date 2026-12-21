@@ -8,7 +8,7 @@
  * Setup: see SETUP-GUIDE.md.  Deploy → New deployment → Web app → Execute as: Me → Who has access: Anyone.
  */
 
-var APP = 'setidevi-dana', SERVER_V = 2;
+var APP = 'setidevi-dana', SERVER_V = 3;
 var MAX_FAILS = 5, LOCK_MINUTES = 15;
 
 // tab name + readable columns for every kind of record
@@ -33,26 +33,34 @@ var SCHEMA = {
   msgs:      { sheet: 'Instructions', cols: ['date', 'kind', 'to', 'title', 'text', 'due'] },
   acks:      { sheet: 'Done_Delivered', cols: ['kind', 'status', 'note'] },
   audits:    { sheet: 'Audit',        cols: ['date', 'kind', 'record', 'action', 'reason'] },
+  bitems:    { sheet: 'Branch_Items', cols: ['name', 'category', 'variant', 'unit', 'active'] },
+  bmoves:    { sheet: 'Branch_Stock', cols: ['date', 'branch', 'item', 'kind', 'qty', 'to_branch', 'note'] },
   conf:      { sheet: 'Settings',     cols: ['org', 'addr', 'phone', 'pan'] },
 };
 var USER_COLS = ['phone', 'name', 'pin_hash', 'salt', 'token', 'role', 'active', 'created', 'last_sync', 'fails', 'locked_until', 'app_version', 'dept'];
 
 /* ------------------------------------------------------------------ who may do what (checked here, not only in the app)
  * admin 1 owner · top 2 management · sup/staff 3 supervisor · op 4 operator */
-var LEVEL = { admin: 1, top: 2, sup: 3, staff: 3, op: 4 };
+var LEVEL = { admin: 1, top: 2, sup: 3, staff: 3, op: 4, br: 4 };   // br = branch manager: only the own branch (users.dept = branch id)
+var BR_WRITE = { bmoves: 1, msgs: 1, acks: 1, comments: 1 };
 var TX = { purchases: 1, chalans: 1, payments: 1, adjusts: 1, staffpay: 1, prods: 1, expenses: 1, reports: 1 };
-var MASTER = { items: 1, machines: 1, units: 1, xcats: 1, staff: 1, conf: 1 };            // only levels 1-2 change these
-var OP_WRITE = { prods: 1, expenses: 1, reports: 1, attend: 1, work: 1, acks: 1, comments: 1 };
+var MASTER = { bitems: 1, items: 1, machines: 1, units: 1, xcats: 1, staff: 1, conf: 1 };            // only levels 1-2 change these
+var OP_WRITE = { msgs: 1, prods: 1, expenses: 1, reports: 1, attend: 1, work: 1, acks: 1, comments: 1 };
 var OP_READ = { items: 1, machines: 1, units: 1, xcats: 1, conf: 1, staff: 1, attend: 1, prods: 1, expenses: 1, reports: 1, work: 1, msgs: 1, acks: 1, comments: 1 };
 var OP_OWN = { prods: 1, expenses: 1, reports: 1, work: 1 };
 var DEPT_READ = { expenses: 1, reports: 1, staff: 1, staffpay: 1, attend: 1 };               // a supervisor sees only the own department's
 function lvl_(u) { return LEVEL[String(u.v[5] || 'staff')] || 4; }
 function done_(r) { var s = r.st || 'approved'; return s === 'approved' || s === 'completed'; }
 // '' = allowed, otherwise the reason it is refused. `old` is the record as the server has it.
-function refuse_(L, phone, dept, kind, old, rec) {
+function refuse_(L, phone, dept, kind, old, rec, role) {
   if (kind === 'audits') return old ? 'append_only' : '';
   if (L <= 2) return '';
   var mine = old && String(old.uid || '') === phone;
+  if (role === 'br') {
+    if (!BR_WRITE[kind]) return 'role';
+    if (kind === 'bmoves') { if (old && !mine) return 'role'; return String(rec.del ? (old && old.branch) : rec.branch) === dept && dept ? '' : 'branch'; }
+  }
+  if (kind === 'bmoves') return L === 3 ? '' : 'role';
   if (kind === 'machines' && L === 3 && old && !rec.del) return '';                        // supervisor may mark a machine running / serviced
   if (MASTER[kind]) return 'master';
   if (L === 4 && !OP_WRITE[kind]) return 'role';
@@ -79,6 +87,15 @@ function filter_(L, phone, dept, role, kind, r) {
   if (kind === 'msgs' && L > 2 && !r.del && String(r.uid) !== phone) { var t = r.to || 'all'; if (!(t === 'all' || t === 'r:' + (role === 'staff' ? 'sup' : role) || (dept && t === 'd:' + dept) || t === 'u:' + phone)) return null; }
   if (L <= 2 || r.del) return r;
   var mine = String(r.uid || '') === phone;
+  if (role === 'br') {                                                       // a branch manager: own branch only
+    if (kind === 'bmoves') return dept && (r.branch === dept || r.to === dept) ? r : null;
+    if (kind === 'chalans') return dept && r.party === dept ? r : null;
+    if (kind === 'parties') return r;
+    if (kind === 'bitems' || kind === 'msgs') return r;
+    if (kind === 'acks' || kind === 'comments') return mine || String(r.to || '') === phone || String(r.id || '').indexOf('dl_') === 0 ? r : null;
+    if (kind !== 'items' && kind !== 'conf') return null;
+  }
+  if (kind === 'bmoves' || kind === 'bitems') { if (L === 3) return r; if (kind === 'bitems') return r; return null; }
   if (L === 3) return DEPT_READ[kind] && dept && r.dept && r.dept !== dept && !mine ? null : r;
   if (!OP_READ[kind]) return null;
   if (OP_OWN[kind] && !mine) return null;
@@ -334,7 +351,7 @@ function sync_(req) {
           if (o && o.u && rec.u && o.u === rec.u) return;                   // already have it
           if (o && o.u && rec.u && o.u > rec.u) { back(); return; }         // two phones changed it: the newer one stays
         }
-        var no = refuse_(L, phone, dept, kind, o, rec);
+        var no = refuse_(L, phone, dept, kind, o, rec, role);
         if (no) { rejected.push({ kind: kind, id: String(it.id), why: no, gone: !old }); if (old) back(); return; }
         rec.uid = o && o.uid ? o.uid : o ? rec.uid || '' : phone;           // who made it: never taken from the phone
         if (L > 2) rec.by = who;

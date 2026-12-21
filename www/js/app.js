@@ -2,7 +2,7 @@
 /* ========== Start-up ========== */
 (async function start() {
   await loadState();
-  seed();
+  seed(); migrate3();
   if (isDemo() && !S.settings.demoBuilt) buildDemo();
   window.addEventListener('hashchange', render);
   render();

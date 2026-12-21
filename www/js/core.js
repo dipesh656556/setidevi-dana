@@ -2,12 +2,13 @@
 /* ========== Core: state, storage, formatting, widgets ========== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '2.1.0';
 
 // Every record has: id, u (last change time), by (user), del (true = deleted, kept so the delete reaches other phones)
 const COLS = ['items', 'parties', 'purchases', 'chalans', 'payments', 'adjusts', 'staff', 'attend', 'staffpay', 'work'];
 const NEW_COLS = ['machines', 'units', 'xcats', 'prods', 'expenses', 'reports', 'comments', 'msgs', 'acks', 'audits'];
-NEW_COLS.forEach(c => COLS.push(c));
+const NEW3 = ['bitems', 'bmoves'];               // branch furniture / tools / supplies and their movements
+NEW_COLS.forEach(c => COLS.push(c)); NEW3.forEach(c => { COLS.push(c); NEW_COLS.push(c); });
 // business records that go through: draft → submitted → review → approved
 const TX = ['purchases', 'chalans', 'payments', 'adjusts', 'staffpay', 'prods', 'expenses', 'reports'];
 
@@ -21,6 +22,11 @@ const SEED_ITEMS = [
 ];
 // the four things the factory makes; Bora weight, rates and formula are all editable in the app
 const SEED_FG = [['fg_dana', 'दाना', 'Dana', 'DN'], ['fg_pitho', 'पिठो', 'Pitho', 'PT'], ['fg_dhuto', 'ढुटो', 'Dhuto', 'DH'], ['fg_pina', 'पिना (उत्पादन)', 'Pina', 'PN']];
+const VEH0 = 'सेतीदेवी ट्याक्टर (म प्र ०३-००२ त ०३२६)';
+// things a branch keeps: [id, name, kind, unit]
+const SEED_BITEMS = [['bi_table', 'टेबल', 'furn', 'थान'], ['bi_chair_p', 'कुर्सी (प्लास्टिक)', 'furn', 'थान'], ['bi_chair_w', 'कुर्सी (काठ)', 'furn', 'थान'], ['bi_rack', 'र्‍याक / दराज', 'furn', 'थान'],
+  ['bi_pump', 'मिल्क पम्प', 'tool', 'थान'], ['bi_pipe', 'पाइप (दूध तान्ने)', 'tool', 'मिटर'], ['bi_can40', 'दूध क्यान (४० लिटर)', 'tool', 'थान'], ['bi_bucket', 'बाल्टिन', 'tool', 'थान'], ['bi_lacto', 'ल्याक्टोमिटर', 'tool', 'थान'], ['bi_scale', 'तराजु / मेसिन', 'tool', 'थान'],
+  ['bi_surf', 'सर्फ (वासिङ पाउडर)', 'clean', 'प्याकेट'], ['bi_soap', 'साबुन', 'clean', 'थान'], ['bi_brush', 'ब्रस', 'clean', 'थान'], ['bi_cloth', 'पोछा / सफा गर्ने कपडा', 'clean', 'थान'], ['bi_liquid', 'सफा गर्ने झोल (डिटर्जेन्ट)', 'clean', 'लिटर']];
 const SEED_UNITS = [['u_prod', 'उत्पादन', 'dept'], ['u_store', 'गोदाम', 'dept'], ['u_sale', 'बिक्री / ढुवानी', 'dept'], ['u_admin', 'प्रशासन / लेखा', 'dept'], ['w_main', 'मुख्य गोदाम', 'wh'], ['b_main', 'मुख्य शाखा', 'branch']];
 const SEED_XCATS = [['x_labour', 'ज्याला / मजदुरी', 'labour'], ['x_repair', 'मेसिन मर्मत', 'maint'], ['x_elec', 'बिजुली', 'elec'], ['x_fuel', 'इन्धन', 'trans'], ['x_trans', 'ढुवानी / यातायात', 'trans'], ['x_load', 'लोड / अनलोड', 'trans'], ['x_office', 'कार्यालय खर्च', 'other'], ['x_food', 'खाजा / खाना', 'other'], ['x_pack', 'प्याकिङ (बोरा, धागो)', 'pack'], ['x_maint', 'सम्भार (सर्भिस)', 'maint'], ['x_other', 'अन्य खर्च', 'other']];
 
@@ -28,10 +34,10 @@ const DEFAULT_STATE = () => ({
   v: 1,
   settings: {
     org: 'श्री सेतीदेवी दुग्ध उत्पादक सहकारी संस्था लि.', addr: '', phone: '', pan: '',
-    digits: 'ne', big: false, seeded: false, shareText: true, showBal: true, lang: 'ne', cal: 'bs', labourMode: 'paid', deadline: '17:00', cashOpen: 0, bankOpen: 0, unusual: 2, boraKg: 50,
+    digits: 'ne', big: false, seeded: false, shareText: true, showBal: true, lang: 'ne', cal: 'bs', vehicle: VEH0, labourMode: 'paid', deadline: '17:00', cashOpen: 0, bankOpen: 0, unusual: 2, boraKg: 50,
   },
   items: [], parties: [], purchases: [], chalans: [], payments: [], adjusts: [], staff: [], attend: [], staffpay: [], work: [], conf: [],
-  machines: [], units: [], xcats: [], prods: [], expenses: [], reports: [], comments: [], msgs: [], acks: [], audits: [], users: [], fileq: {},
+  machines: [], units: [], xcats: [], prods: [], expenses: [], reports: [], comments: [], msgs: [], acks: [], audits: [], bitems: [], bmoves: [], users: [], fileq: {},
   dirty: {},
 });
 let S = DEFAULT_STATE();
@@ -109,6 +115,11 @@ function seed() {
     SEED_UNITS.forEach(([id, name, type], i) => { if (!anyId('units', id)) S.units.push({ id, name, type, order: i + 1, active: true, u: t0, by: '' }); });
     SEED_XCATS.forEach(([id, name, bucket], i) => { if (!anyId('xcats', id)) S.xcats.push({ id, name, bucket, order: i + 1, active: true, u: t0, by: '' }); });
     S.settings.seeded2 = true; persist();
+  }
+  if (!S.settings.seeded3) {
+    SEED_BITEMS.forEach(([id, name, cat, unit], i) => { if (!anyId('bitems', id)) S.bitems.push({ id, name, cat, variant: '', unit, order: i + 1, active: true, u: t0, by: '' }); });
+    if (!anyId('items', 'i_2b')) S.items.push({ id: 'i_2b', name: 'पिना (५० केजी)', unit: 'बोरा', kgPer: 50, buyRate: '', saleRate: 3000, opening: 0, minQty: '', order: 2.5, active: true, u: t0, by: '' });
+    S.settings.seeded3 = true; persist();
   }
   if (S.settings.seeded) return;
   SEED_PARTIES.forEach(([id, name, type], i) => { if (!anyId('parties', id)) S.parties.push({ id, name, type, phone: '', opening: 0, order: i + 1, active: true, u: t0, by: '' }); });
@@ -343,7 +354,7 @@ function unitTotals(lines) { const u = {}; (lines || []).forEach(l => { const k 
 function qtyCards(chs) {
   const m = {}; chs.forEach(c => (c.lines || []).forEach(l => { const o = m[l.item] = m[l.item] || { q: 0, n: 0 }; o.q += +l.qty || 0; o.n++; }));
   const its = allItems().filter(i => m[i.id]); if (!its.length) return '';
-  return '<div class="pcards">' + its.map(i => '<div class="pcard"><span>' + esc(i.name) + '</span><b>' + num(m[i.id].q) + ' <small>' + esc(i.unit || '') + '</small></b><small>' + nd(m[i.id].n) + ' चलान · स्टक ' + num(stockOf(i.id)) + '</small></div>').join('') + '</div>';
+  return '<div class="pcards">' + its.map(i => '<div class="pcard"><span>' + esc(i.name) + '</span><b>' + num(m[i.id].q) + ' <small>' + esc(i.unit || '') + '</small></b><small>' + nd(m[i.id].n) + ' चलान' + (isBr() ? '' : ' · स्टक ' + num(stockOf(i.id))) + '</small></div>').join('') + '</div>';
 }
 const linesTotal = lines => r2((lines || []).reduce((a, l) => a + r2((+l.qty || 0) * (+l.rate || 0)), 0));
 // Positive = the party owes us (लिनुपर्ने); negative = we owe them (दिनुपर्ने)
@@ -436,4 +447,12 @@ async function saveFile(name, content, mime) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   toast('✔ डाउनलोड भयो');
+}
+
+function migrate3() {
+  if (S.settings.mig3 || isDemo() || lvl() > 2 || (loggedIn() && !cloud().lastSync)) return;   // wait for the first sync, so a fresh phone never overwrites the server's rates
+  const a = byId('items', 'i_2'), b = byId('items', 'i_2b');
+  if (a && a.name === 'पिना') saveRec('items', Object.assign(clone(a), { name: 'पिना (४० केजी)', kgPer: 40, saleRate: a.saleRate || 2200 }));
+  if (b && (!b.u || b.u < '2001')) saveRec('items', clone(b));
+  S.settings.mig3 = true; persist();
 }
