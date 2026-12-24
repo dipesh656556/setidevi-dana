@@ -102,11 +102,11 @@ function buildDemo() {
   add('msgs', { id: 'dg1', date: D(1), kind: 'target', to: 'r:op', title: 'दाना: दैनिक ७० बोरा', text: 'यो हप्ता माग बढी छ। बिहान ७ बजेदेखि मेसिन चलाउने।', due: BS.addDays(td, 3) }, 1, 0); add('msgs', { id: 'dg2', date: D(2), kind: 'restrict', to: 'all', title: '५,००० भन्दा माथिको खर्च पहिले सोध्ने', text: '', due: '' }, 2, 1);
   add('reports', { id: 'dr1', no: 'R83-004-1', date: D(0), cat: 'maint', text: 'पिना पेल्ने मेसिनको बेरिङ आवाज आउँछ। मर्मत गर्नुपर्ने।', dept: 'u_prod', machine: 'm3', photos: [] }, 0, 3, 'submitted'); add('reports', { id: 'dr2', no: 'R83-003-1', date: D(1), cat: 'prod', text: 'लक्ष्य अनुसार उत्पादन भयो।', dept: 'u_prod', machine: '', photos: [] }, 1, 2, 'approved');
   // cow farm and tractor (practice data)
-  [['dc1', '१२', 'लक्ष्मी', 'milk'], ['dc2', '१५', 'गौरी', 'milk'], ['dc3', '१८', 'कालीमाई', 'milk'], ['dc4', '२१', '', 'heifer'], ['dc5', '२४', '', 'calf']].forEach(([id, tag, name, status]) => add('cows', { id, tag, name, breed: 'HF (होल्सटिन)', sex: 'F', status, dob: '', mother: '', src: 'born' }, 30, 6));
-  for (let d = 0; d < 7; d++) ['dc1', 'dc2', 'dc3'].forEach((c, i) => add('fmilk', { id: 'fm_' + c + '_' + D(d), date: D(d), cow: c, am: r3(rnd(5, 8) - i), pm: r3(rnd(3, 6) - i / 2) }, d, 6));
-  add('fmsale', { id: 'dfs1', date: D(1), to: 'सेतीदेवी डेरी', lit: 38, fat: 4.2, rate: 62, amount: 2356 }, 1, 6); add('ftreat', { id: 'dft1', date: D(2), cow: 'dc2', problem: 'थुनेलो', medicine: 'एन्टिबायोटिक', vet: '', cost: 1200, next: D(-2), res: 'चलिरहेको' }, 2, 6);
-  add('fvacc', { id: 'dfv1', date: D(170), cow: 'all', kind: 'खोप', name: 'खुरे / मुखे रोग (FMD)', every: 180, next: D(-10), cost: 2500 }, 5, 6); add('fexp', { id: 'dfx1', date: D(3), kind: 'out', cat: 'कामदार (तलब / ज्याला)', amount: 800 }, 3, 6);
-  for (let d = 0; d < 5; d++) add('vtrips', { id: 'dvt' + d, date: D(d), veh: 'v_1', kind: 'chalan', chalan: '', place: 'कारखाना → देउराली', what: 'दाना ४० बोरा', bora: 40, n: 1, m0: 100 + d * 3, m1: 103 + d * 3 }, d, 7);
-  add('vfuel', { id: 'dvf1', date: D(2), veh: 'v_1', what: 'डिजेल', lit: 25, rate: 170, amount: 4250, meter: 110, place: '' }, 2, 7);
+  [['dc1', '१२', 'लक्ष्मी', 'milk'], ['dc2', '१५', 'गौरी', 'milk'], ['dc3', '१८', 'कालीमाई', 'milk'], ['dc4', '२१', '', 'heifer'], ['dc5', '२४', '', 'calf']].forEach(([id, tag, name, status]) => add('cows', { id, tag, name, breed: 'HF (होल्सटिन)', sex: 'F', status, dob: '', mother: '', src: 'born' }, 30, 5));
+  for (let d = 0; d < 7; d++) ['dc1', 'dc2', 'dc3'].forEach((c, i) => add('fmilk', { id: 'fm_' + c + '_' + D(d), date: D(d), cow: c, am: r3(rnd(5, 8) - i), pm: r3(rnd(3, 5) - i / 2) }, d, 6));
+  add('fmsale', { id: 'dfs1', date: D(1), to: 'सेतीदेवी डेरी', lit: 38, fat: 4.2, rate: 62, amount: 2356 }, 1, 5); add('ftreat', { id: 'dft1', date: D(2), cow: 'dc2', problem: 'थुनेलो', medicine: 'एन्टिबायोटिक', vet: '', cost: 1200, next: D(-2), res: 'चलिरहेको' }, 2, 5);
+  add('fvacc', { id: 'dfv1', date: D(170), cow: 'all', kind: 'खोप', name: 'खुरे / मुखे रोग (FMD)', every: 180, next: D(-10), cost: 2500 }, 5, 5); add('fexp', { id: 'dfx1', date: D(3), kind: 'out', cat: 'कामदार (तलब / ज्याला)', amount: 800 }, 3, 5);
+  for (let d = 0; d < 5; d++) add('vtrips', { id: 'dvt' + d, date: D(d), veh: 'v_1', kind: 'chalan', chalan: '', place: 'कारखाना → देउराली', what: 'दाना ४० बोरा', bora: 40, n: 1, m0: 100 + d * 3, m1: 103 + d * 3 }, d, 6);
+  add('vfuel', { id: 'dvf1', date: D(2), veh: 'v_1', what: 'डिजेल', lit: 25, rate: 170, amount: 4250, meter: 110, place: '' }, 2, 6);
   S.dirty = {}; persist();
 }

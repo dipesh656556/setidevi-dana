@@ -1,0 +1,110 @@
+rules_version = '2';
+// सेतीदेवी दाना व्यवस्थापन — who may read / write what (this is the real lock; the app is only the face).
+// users/{phone}    : name, role, dept, active, t          (only the owner changes these)
+// recs/{kind}__{id}: one document per record; `aud` = audience tags, `k` = kind, `uid` = who made it
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function ph() { return request.auth.token.email.split('@')[0]; }
+    function meRef() { return /databases/$(database)/documents/users/$(ph()); }
+    function active() { return signedIn() && exists(meRef()) && get(meRef()).data.active == true; }
+    function role() { return get(meRef()).data.role; }
+    function dept() { return get(meRef()).data.dept; }
+    // 1 owner · 2 management · 3 supervisor · 4 everybody else (operator, branch, farm, driver)
+    function lvl() { return role() == 'admin' ? 1 : role() == 'top' ? 2 : (role() == 'sup' || role() == 'staff') ? 3 : 4; }
+    function rtag() { return 'r:' + (role() == 'staff' ? 'sup' : role()); }
+
+    match /users/{p} {
+      allow read: if active() || (signedIn() && p == ph());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'role', 'dept', 'active', 't'])
+        && request.resource.data.t == request.time
+        && request.resource.data.role in ['admin', 'top', 'sup', 'staff', 'op', 'br', 'farm', 'drv']
+        && (
+          // someone registers himself: stays locked until the owner approves
+          (p == ph() && request.resource.data.active == false && request.resource.data.role == 'op' && request.resource.data.dept == '')
+          // the very first owner (only this phone, only until the date)
+          || (p == '9860656556' && p == ph() && request.resource.data.role == 'admin' && request.resource.data.active == true && request.time < timestamp.date(2027, 1, 20))
+          // the owner makes an account for somebody
+          || (active() && lvl() == 1)
+        );
+      allow update: if active() && lvl() == 1
+        && request.resource.data.keys().hasOnly(['name', 'role', 'dept', 'active', 't'])
+        && request.resource.data.t == request.time;
+      allow delete: if false;
+    }
+
+    match /recs/{id} {
+      allow read: if active() && (
+           ('g' in resource.data.aud)
+        || (lvl() <= 2 && 'top' in resource.data.aud)
+        || (lvl() == 3 && 'm' in resource.data.aud)
+        || (lvl() == 3 && dept() != '' && ('sd:' + dept()) in resource.data.aud)
+        || (('u:' + ph()) in resource.data.aud)
+        || (rtag() in resource.data.aud)
+        || (dept() != '' && ('d:' + dept()) in resource.data.aud)
+        || (lvl() == 4 && 'op' in resource.data.aud)
+        || ((role() == 'br' || role() == 'farm') && ('br' in resource.data.aud || (dept() != '' && ('b:' + dept()) in resource.data.aud)))
+        || (role() == 'farm' && 'farm' in resource.data.aud)
+        || (role() == 'drv' && 'drv' in resource.data.aud)
+      );
+      allow create, update: if active() && writeOk();
+      allow delete: if false;
+
+      function nd() { return request.resource.data; }
+      function mine() { return resource != null && resource.data.uid == ph(); }
+      function ownOnly() { return resource == null || mine(); }
+      function farmK(k) { return k in ['cows', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp']; }
+      function vehK(k) { return k in ['vtrips', 'vfuel', 'vserv', 'vexp']; }
+      function txK(k) { return k in ['purchases', 'chalans', 'payments', 'adjusts', 'staffpay', 'prods', 'expenses', 'reports']; }
+
+      function writeOk() {
+        return nd().t == request.time
+          && nd().k is string && nd().aud is list && nd().uid is string && nd().u is string && nd().del is bool && nd().st is string
+          && id.split('__')[0] == nd().k
+          && (resource == null ? (nd().uid == ph() || lvl() == 1) : (nd().uid == resource.data.uid || lvl() <= 2))
+          && (resource == null || nd().u >= resource.data.u)
+          && kindOk(nd().k);
+      }
+      function kindOk(k) {
+        return k == 'audits' ? resource == null
+          : lvl() <= 2 ? true
+          : role() == 'drv' ? (vehK(k) || (k in ['msgs', 'acks', 'comments'] && ownOnly()))
+          : (role() == 'br' || role() == 'farm') ? ((role() == 'farm' && farmK(k)) || (k == 'bmoves' && brMove()) || (k in ['msgs', 'acks', 'comments'] && ownOnly()))
+          : lvl() == 3 ? l3Ok(k)
+          : l4Ok(k);
+      }
+      // a branch manager moves stock only in his own branch
+      function brMove() {
+        return dept() != '' && ownOnly() && (nd().del == true ? (resource != null && resource.data.br == dept()) : nd().br == dept());
+      }
+      function l3Ok(k) {
+        return farmK(k) || vehK(k) || k == 'bmoves'
+          || (k == 'machines' && resource != null && nd().del != true)
+          || (k == 'parties' && !(resource != null && nd().del == true))
+          || (k in ['msgs', 'comments', 'acks'] && ownOnly())
+          || k in ['attend', 'work']
+          || (txK(k) && txOk());
+      }
+      function l4Ok(k) {
+        return (k in ['msgs', 'acks', 'comments', 'attend', 'work'] && ownOnly())
+          || (k in ['prods', 'expenses', 'reports'] && txOk());
+      }
+      // approval flow for money / production records (supervisor and below)
+      function txOk() {
+        return !(resource != null && resource.data.del == true)
+          && !(resource != null && resource.data.st in ['approved', 'completed'])
+          && (nd().del == true
+            ? (resource != null && mine() && resource.data.st == 'draft')
+            : (!(resource != null && lvl() == 4 && !mine())
+               && !(resource != null && lvl() == 3 && !mine() && dept() != '' && resource.data.dept != '' && resource.data.dept != dept())
+               && statusOk()));
+      }
+      function statusOk() {
+        return nd().st in ['draft', 'submitted']
+          || (nd().st in ['review', 'returned'] && lvl() == 3 && resource != null && !mine() && (resource.data.st == 'submitted' || resource.data.st == nd().st));
+      }
+    }
+  }
+}

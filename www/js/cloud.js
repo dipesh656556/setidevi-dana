@@ -1,11 +1,10 @@
 'use strict';
-/* ========== Online: one shared Google Sheet for every phone (phone + PIN login) ========== */
+/* ========== Online: one shared Firebase database for every phone (phone + PIN login) — see fbsrv.js ========== */
 const SYNC_COLS = COLS.concat(['conf']);
 // an older server does not know the new kinds of record: keep them waiting on the phone until it is updated
 const srvOld = () => loggedIn() && !!cloud().lastSync && !(cloud().srv >= 4);
 const canSend = k => { const c = k.slice(0, k.indexOf(':')), v = cloud().srv || 0; return NEW4.includes(c) ? v >= 4 : NEW3.includes(c) ? v >= 3 : v >= 2 || !NEW_COLS.includes(c); };
 const cloud = () => (S.cloud = S.cloud || { url: '', phone: '', token: '', name: '', role: '', cursor: 0, lastSync: '', lastError: '' });
-const cloudUrl = () => (typeof CLOUD_URL !== 'undefined' && CLOUD_URL) || cloud().url || '';
 const loggedIn = () => !isDemo() && !!(cloud().token && cloud().phone);
 const cleanDigits = s => String(s || '').replace(/[०-९]/g, d => DEV.indexOf(d)).replace(/\D/g, '');
 
@@ -62,14 +61,7 @@ function applyConf() {
   const c = (S.conf || []).find(x => x.id === 'org' && !x.del); if (!c) return;
   CONF_KEYS.forEach(k => { if (c[k] !== undefined) S.settings[k] = c[k]; });
 }
-async function cloudCall(body) {
-  const url = cloudUrl(); if (!url) throw new Error('no_url');
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
-  const txt = await r.text(); let j;
-  try { j = JSON.parse(txt); } catch (e) { throw new Error('bad_response'); }
-  return j;
-}
-const ERR = { not_found: 'यो फोन नम्बर दर्ता छैन', wrong_pin: 'PIN मिलेन', locked: 'धेरै पटक गलत PIN — १५ मिनेटपछि प्रयास गर्नुहोस्', exists: 'यो नम्बर पहिले नै दर्ता छ — लगइन गर्नुहोस्', pending: 'दर्ता भयो। एडमिनले ⚙️ सेटिङ → 👥 प्रयोगकर्ता बाट स्वीकृत गरेपछि लगइन गर्न सकिन्छ', disabled: 'यो खाता बन्द गरिएको छ', bad_phone: 'फोन नम्बर मिलेन', bad_pin: 'PIN ४ देखि ६ अंकको हुनुपर्छ', denied: 'यो काम गर्ने अनुमति छैन', last_admin: 'कम्तीमा एक जना एडमिन चालु हुनुपर्छ', no_name: 'नाम लेख्नुहोस्', auth: 'फेरि लगइन गर्नुहोस्', no_url: 'सर्भर ठेगाना राखिएको छैन', bad_response: 'सर्भरबाट जवाफ मिलेन (ठेगाना जाँच्नुहोस्)' };
+const ERR = { not_found: 'यो फोन नम्बर दर्ता छैन (एडमिनले प्रयोगकर्ता बनाउनुपर्छ)', wrong_pin: 'मोबाइल नम्बर वा PIN मिलेन', locked: 'धेरै पटक गलत PIN — १५ मिनेटपछि प्रयास गर्नुहोस्', exists: 'यो नम्बर पहिले नै दर्ता छ — लगइन गर्नुहोस्', pending: 'दर्ता भयो। एडमिनले ⚙️ सेटिङ → 👥 प्रयोगकर्ता बाट स्वीकृत गरेपछि लगइन गर्न सकिन्छ', disabled: 'यो खाता बन्द गरिएको छ', bad_phone: 'फोन नम्बर मिलेन', bad_pin: 'PIN ४ देखि ६ अंकको हुनुपर्छ', denied: 'यो काम गर्ने अनुमति छैन', last_admin: 'कम्तीमा एक जना एडमिन चालु हुनुपर्छ', no_name: 'नाम लेख्नुहोस्', auth: 'फेरि लगइन गर्नुहोस्', no_url: 'सर्भर ठेगाना राखिएको छैन', bad_response: 'सर्भरबाट जवाफ मिलेन', offline: 'इन्टरनेट छैन', server: 'सर्भरमा समस्या — केही बेरपछि फेरि प्रयास गर्नुहोस्', no_sdk: 'एप पूरै डाउनलोड भएको छैन — एप फेरि खोल्नुहोस्', nopin: 'बाँकी परिवर्तन सेभ भयो। तर अर्काको PIN एडमिनले फेर्न मिल्दैन — उसले आफैं ☁️ अनलाइन → PIN फेर्ने गर्नुपर्छ (बिर्सेमा खाता मेटेर फेरि बनाउनुहोस्)' };
 const pendingCount = () => Object.keys(S.dirty || {}).length + Object.keys(S.fileq || {}).length;
 
 let syncing = false, syncTimer = null;
@@ -139,7 +131,7 @@ function refreshCloudBadge() { const el = $('#cloudbadge'); if (el) el.outerHTML
 function cloudBadge() {
   if (isDemo()) return '';
   if (srvOld()) return '<a id="cloudbadge" class="cloudbadge wait" href="#/cloud">☁️ सर्भर अपडेट गर्न बाँकी — नयाँ विभागका रेकर्ड यो फोनमा मात्र छन्</a>';
-  if (!loggedIn()) return '<a id="cloudbadge" class="cloudbadge ' + (cloud().lastError ? 'err' : 'off') + '" href="#/cloud">☁️ ' + (cloud().lastError ? esc(cloud().lastError) : 'अनलाइन छैन — यहाँ थिचेर लगइन गर्नुहोस्') + '</a>';
+  if (!loggedIn()) return '<a id="cloudbadge" class="cloudbadge ' + (cloud().lastError ? 'err' : 'off') + '" href="#/cloud">☁️ ' + (cloud().lastError ? esc(cloud().lastError) : 'लगइन गर्न यहाँ थिच्नुहोस्') + '</a>';
   const c = cloud(), p = pendingCount();
   const ago = c.lastSync ? Math.round((Date.now() - new Date(c.lastSync)) / 60000) : null;
   const txt = c.lastError ? '⚠️ ' + esc(c.lastError) : p ? '⏳ ' + nd(p) + ' रेकर्ड पठाउन बाँकी' : '✔ सिंक भएको' + (ago !== null ? ' · ' + (ago < 1 ? 'भर्खरै' : ago < 60 ? nd(ago) + ' मिनेट अघि' : nd(Math.round(ago / 60)) + ' घण्टा अघि') : '');
@@ -148,12 +140,11 @@ function cloudBadge() {
 
 R.cloud = () => {
   const c = cloud();
-  const urlBox = (typeof CLOUD_URL !== 'undefined' && CLOUD_URL) ? '' :
-    '<details class="card" ' + (c.url ? '' : 'open') + '><summary class="lb">⚙️ सर्भर ठेगाना (Google Sheet को Web app URL)</summary>' + txtIn('url', 'ठेगाना', c.url, 'inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"') + '<button type="button" class="btn grey" id="saveurl">💾 ठेगाना सेभ</button></details>';
+  const urlBox = '';
   if (!loggedIn()) {
     return {
       title: '☁️ अनलाइन',
-      html: '<div class="card"><p class="help">☁️ लगइन गरेपछि यो फोनको सबै रेकर्ड Google Sheet मा जान्छ र अरू फोनमा पनि देखिन्छ। इन्टरनेट नभए पनि काम गर्न मिल्छ — इन्टरनेट आएपछि आफैं पठाउँछ।</p></div>' +
+      html: '<div class="card"><p class="help">☁️ लगइन गरेपछि यो फोनको सबै रेकर्ड Firebase मा सुरक्षित हुन्छ र अरू फोनमा पनि देखिन्छ। इन्टरनेट नभए पनि काम गर्न मिल्छ — इन्टरनेट आएपछि आफैं पठाउँछ।</p></div>' +
         (c.lastError ? '<div class="alert orange">' + esc(c.lastError) + '</div>' : '') + urlBox +
         '<form id="f" class="card" onsubmit="return false">' + choice('mode', [{ v: 'login', icon: '🔑', label: 'लगइन' }, { v: 'register', icon: '🆕', label: 'नयाँ दर्ता' }], 'login', 'two') +
         txtIn('phone', '📞 मोबाइल नम्बर', c.phone || '', 'inputmode="tel"') +
@@ -165,7 +156,6 @@ R.cloud = () => {
       after() {
         const f = $('#f'); const mode = () => vals(f).mode;
         f.addEventListener('change', e => { if (e.target.name === 'mode') { const reg = mode() === 'register'; $('#nm').hidden = !reg; $('#pin2').hidden = !reg; $('#go').textContent = reg ? '✔ दर्ता गर्ने' : '✔ लगइन'; } });
-        const su = $('#saveurl'); if (su) su.onclick = () => { c.url = ($('input[name=url]').value || '').trim(); c.lastError = ''; persist(); toast('✔ सेभ भयो'); };
         $('#go').onclick = async () => {
           const v = vals(f); const phone = cleanDigits(v.phone), pin = cleanDigits(v.pin);
           if (phone.length < 7) { toast('मोबाइल नम्बर लेख्नुहोस्'); return; }
@@ -173,7 +163,6 @@ R.cloud = () => {
           const reg = mode() === 'register';
           if (reg && !v.name.trim()) { toast('नाम लेख्नुहोस्'); return; }
           if (reg && cleanDigits(v.pin2) !== pin) { toast('दुवै PIN मिलेन'); return; }
-          if (!cloudUrl()) { toast('⚠️ पहिले सर्भर ठेगाना राख्नुहोस्'); return; }
           const b = $('#go'); b.disabled = true; b.textContent = '⏳ …';
           try {
             const res = await cloudCall(reg ? { action: 'register', phone, pin, name: v.name.trim() } : { action: 'login', phone, pin });
@@ -199,7 +188,7 @@ R.cloud = () => {
       '<p class="help">अन्तिम सिंक: ' + (c.lastSync ? new Date(c.lastSync).toLocaleString('en-GB') : '—') + '</p>' +
       '<button class="btn big green" id="sync">🔄 अहिले सिंक गर्ने</button><button class="btn grey" id="full">⬇️ सबै डाटा फेरि तान्ने</button></div>' +
       '<p class="help">इन्टरनेट भएको बेला हरेक सेभपछि र हरेक ५ मिनेटमा आफैं सिंक हुन्छ।</p>' +
-      (srvOld() ? '<div class="alert orange">☁️ Google Sheet को सर्भर कोड पुरानो छ। नयाँ <b>Code.gs</b> हालेर Deploy नगरुन्जेल उत्पादन, खर्च, मेसिन, रिपोर्ट यो फोनमा मात्र रहन्छन् (हराउँदैनन्)।</div>' : '') +
+      (lvl() === 1 ? '<button class="btn grey" id="mig">⬆️ यो फोनको सबै डाटा Firebase मा पठाउने (एकपटक)</button>' : '') +
       (c.srv >= 2 ? '<button class="btn grey" id="chpin">🔢 PIN फेर्ने</button>' : '') + (lvl() === 1 && c.srv >= 2 ? '<a class="btn blue" href="#/users">👥 प्रयोगकर्ता र तह</a>' : '') +
       '<button class="btn red" id="logout">🚪 लगआउट</button>' + urlBox,
     after() {
@@ -208,12 +197,13 @@ R.cloud = () => {
         const m = modal('<form onsubmit="return false"><h3>🔢 PIN फेर्ने</h3>' + ['पुरानो PIN', 'नयाँ PIN (४–६ अंक)'].map((l, i) => fld(l, '<input class="inp num pin" name="p' + i + '" inputmode="numeric" maxlength="6" type="password">')).join('') + '<button class="btn green" id="pok">💾 सेभ</button></form>');
         $('#pok').onclick = async () => { const v = vals(m); try { const r = await cloudCall({ action: 'setpin', phone: c.phone, token: c.token, old: cleanDigits(v.p0), pin: cleanDigits(v.p1) }); toast(r.ok ? '✔ PIN फेरियो' : '⚠️ ' + (ERR[r.error] || r.error)); if (r.ok) { c.token = r.token; persist(); closeModal(); } } catch (e) { toast('⚠️ ' + (ERR[e.message] || 'जडान हुन सकेन')); } };
       };
+      const mg = $('#mig'); if (mg) mg.onclick = async () => { if (!(await ask('यो फोनमा भएका सबै रेकर्ड Firebase मा पठाउने? (पहिले नै गएका फेरि लेखिँदैन, केही मिनेट लाग्न सक्छ)'))) return; let n = 0; SYNC_COLS.forEach(col => (S[col] || []).forEach(r => { if (r.u && r.u > '2001') { S.dirty[col + ':' + r.id] = 1; n++; } })); persist(); toast('⏳ ' + nd(n) + ' रेकर्ड पठाउँदै…'); await cloudSync(true); render(); };
       $('#full').onclick = async () => { c.cursor = 0; await cloudSync(true); render(); };
       $('#logout').onclick = async () => {
         if (pendingCount() && !(await ask('⚠️ ' + nd(pendingCount()) + ' रेकर्ड अझै Sheet मा पुगेको छैन। फेरि पनि लगआउट गर्ने?'))) return;
+        try { await cloudCall({ action: 'logout' }); } catch (e) {}
         Object.assign(c, { token: '', lastSync: '', lastError: '', locked: true, owner: c.phone }); persist(); render();
       };
-      const su = $('#saveurl'); if (su) su.onclick = () => { c.url = ($('input[name=url]').value || '').trim(); persist(); toast('✔ सेभ भयो'); };
     },
   };
 };
