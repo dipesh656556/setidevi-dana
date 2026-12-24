@@ -8,7 +8,7 @@
  * Setup: see SETUP-GUIDE.md.  Deploy → New deployment → Web app → Execute as: Me → Who has access: Anyone.
  */
 
-var APP = 'setidevi-dana', SERVER_V = 3;
+var APP = 'setidevi-dana', SERVER_V = 4;
 var MAX_FAILS = 5, LOCK_MINUTES = 15;
 
 // tab name + readable columns for every kind of record
@@ -35,16 +35,32 @@ var SCHEMA = {
   audits:    { sheet: 'Audit',        cols: ['date', 'kind', 'record', 'action', 'reason'] },
   bitems:    { sheet: 'Branch_Items', cols: ['name', 'category', 'variant', 'unit', 'active'] },
   bmoves:    { sheet: 'Branch_Stock', cols: ['date', 'branch', 'item', 'kind', 'qty', 'to_branch', 'note'] },
+  cows:      { sheet: 'Farm_Cows',   cols: ['tag', 'name', 'breed', 'sex', 'status', 'born', 'mother', 'source', 'price', 'weight_kg', 'note'] },
+  fmilk:     { sheet: 'Farm_Milk',   cols: ['date', 'cow', 'morning_l', 'evening_l', 'total_l'] },
+  fmsale:    { sheet: 'Farm_Milk_Sale', cols: ['date', 'to', 'litres', 'fat', 'rate', 'amount', 'note'] },
+  ftreat:    { sheet: 'Farm_Treatment', cols: ['date', 'cow', 'problem', 'medicine', 'vet', 'cost', 'follow_up', 'result', 'note'] },
+  fbreed:    { sheet: 'Farm_Breeding', cols: ['date', 'cow', 'what', 'bull_semen', 'result', 'expected_calving', 'calf', 'note'] },
+  fvacc:     { sheet: 'Farm_Vaccine', cols: ['date', 'cow', 'kind', 'name', 'next', 'cost', 'note'] },
+  ffeed:     { sheet: 'Farm_Feed',   cols: ['date', 'cow', 'feed', 'qty_kg', 'rate', 'amount', 'note'] },
+  fexp:      { sheet: 'Farm_Income_Expense', cols: ['date', 'in_out', 'category', 'amount', 'note'] },
+  vehs:      { sheet: 'Vehicles',    cols: ['name', 'no', 'fuel', 'meter_unit', 'start_meter', 'service_every', 'insurance', 'bluebook', 'road_tax', 'pollution', 'active'] },
+  vtrips:    { sheet: 'Vehicle_Trips', cols: ['date', 'vehicle', 'kind', 'chalan', 'place', 'goods', 'bora', 'trips', 'meter_from', 'meter_to', 'fare', 'note'] },
+  vfuel:     { sheet: 'Vehicle_Fuel', cols: ['date', 'vehicle', 'what', 'litres', 'rate', 'amount', 'meter', 'place', 'note'] },
+  vserv:     { sheet: 'Vehicle_Repair', cols: ['date', 'vehicle', 'kind', 'details', 'cost', 'meter', 'workshop', 'next_service_at', 'note'] },
+  vexp:      { sheet: 'Vehicle_Expense', cols: ['date', 'vehicle', 'kind', 'amount', 'note'] },
   conf:      { sheet: 'Settings',     cols: ['org', 'addr', 'phone', 'pan'] },
 };
 var USER_COLS = ['phone', 'name', 'pin_hash', 'salt', 'token', 'role', 'active', 'created', 'last_sync', 'fails', 'locked_until', 'app_version', 'dept'];
 
 /* ------------------------------------------------------------------ who may do what (checked here, not only in the app)
  * admin 1 owner · top 2 management · sup/staff 3 supervisor · op 4 operator */
-var LEVEL = { admin: 1, top: 2, sup: 3, staff: 3, op: 4, br: 4 };   // br = branch manager: only the own branch (users.dept = branch id)
+var LEVEL = { admin: 1, top: 2, sup: 3, staff: 3, op: 4, br: 4, farm: 4, drv: 4 };   // br = branch manager: only the own branch (users.dept = branch id)
 var BR_WRITE = { bmoves: 1, msgs: 1, acks: 1, comments: 1 };
+var FARM_K = { cows: 1, fmilk: 1, fmsale: 1, ftreat: 1, fbreed: 1, fvacc: 1, ffeed: 1, fexp: 1 };      // the cow farm's own records
+var VEH_K = { vtrips: 1, vfuel: 1, vserv: 1, vexp: 1 };                                              // the tractor driver's records
+var DRV_WRITE = { msgs: 1, acks: 1, comments: 1 };
 var TX = { purchases: 1, chalans: 1, payments: 1, adjusts: 1, staffpay: 1, prods: 1, expenses: 1, reports: 1 };
-var MASTER = { bitems: 1, items: 1, machines: 1, units: 1, xcats: 1, staff: 1, conf: 1 };            // only levels 1-2 change these
+var MASTER = { vehs: 1, bitems: 1, items: 1, machines: 1, units: 1, xcats: 1, staff: 1, conf: 1 };            // only levels 1-2 change these
 var OP_WRITE = { msgs: 1, prods: 1, expenses: 1, reports: 1, attend: 1, work: 1, acks: 1, comments: 1 };
 var OP_READ = { items: 1, machines: 1, units: 1, xcats: 1, conf: 1, staff: 1, attend: 1, prods: 1, expenses: 1, reports: 1, work: 1, msgs: 1, acks: 1, comments: 1 };
 var OP_OWN = { prods: 1, expenses: 1, reports: 1, work: 1 };
@@ -56,10 +72,13 @@ function refuse_(L, phone, dept, kind, old, rec, role) {
   if (kind === 'audits') return old ? 'append_only' : '';
   if (L <= 2) return '';
   var mine = old && String(old.uid || '') === phone;
-  if (role === 'br') {
+  if (role === 'drv') { if (VEH_K[kind]) return ''; if (!DRV_WRITE[kind]) return 'role'; }
+  else if (role === 'farm' && FARM_K[kind]) return '';
+  if (role === 'br' || role === 'farm') {
     if (!BR_WRITE[kind]) return 'role';
     if (kind === 'bmoves') { if (old && !mine) return 'role'; return String(rec.del ? (old && old.branch) : rec.branch) === dept && dept ? '' : 'branch'; }
   }
+  if (FARM_K[kind] || VEH_K[kind]) return L === 3 ? '' : 'role';
   if (kind === 'bmoves') return L === 3 ? '' : 'role';
   if (kind === 'machines' && L === 3 && old && !rec.del) return '';                        // supervisor may mark a machine running / serviced
   if (MASTER[kind]) return 'master';
@@ -87,7 +106,15 @@ function filter_(L, phone, dept, role, kind, r) {
   if (kind === 'msgs' && L > 2 && !r.del && String(r.uid) !== phone) { var t = r.to || 'all'; if (!(t === 'all' || t === 'r:' + (role === 'staff' ? 'sup' : role) || (dept && t === 'd:' + dept) || t === 'u:' + phone)) return null; }
   if (L <= 2 || r.del) return r;
   var mine = String(r.uid || '') === phone;
-  if (role === 'br') {                                                       // a branch manager: own branch only
+  if (role === 'drv') {                                                      // tractor driver: vehicle records; chalans without prices
+    if (VEH_K[kind] || kind === 'vehs' || kind === 'msgs') return r;
+    if (kind === 'acks' || kind === 'comments') return mine || String(r.to || '') === phone ? r : null;
+    if (kind === 'chalans') { var c = {}; for (var ck in r) c[ck] = r[ck]; c.lines = (r.lines || []).map(function (l) { return { item: l.item, qty: l.qty, rate: '' }; }); c.total = ''; c.disc = ''; c.recv = ''; return c; }
+    if (kind === 'parties') { var pp = {}; for (var pk in r) pp[pk] = r[pk]; pp.opening = ''; return pp; }
+    if (kind !== 'items' && kind !== 'conf') return null;
+  }
+  if (role === 'farm' && FARM_K[kind]) return r;
+  if (role === 'br' || role === 'farm') {                                    // a branch manager: own branch only
     if (kind === 'bmoves') return dept && (r.branch === dept || r.to === dept) ? r : null;
     if (kind === 'chalans') return dept && r.party === dept ? r : null;
     if (kind === 'parties') return r;

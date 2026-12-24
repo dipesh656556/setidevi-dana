@@ -1,6 +1,6 @@
 'use strict';
 /* ========== Branch things: furniture, tools, cleaning supplies — what each branch has ========== */
-const BCAT = { furn: '🪑 फर्निचर', tool: '🔧 उपकरण / मेसिन', clean: '🧽 सरसफाइ सामग्री', other: '📦 अन्य' };
+const BCAT = { furn: '🪑 फर्निचर', tool: '🔧 उपकरण / मेसिन', clean: '🧽 सरसफाइ सामग्री', feed: '🌾 दाना / घाँस (फार्म)', med: '💊 औषधि (फार्म)', other: '📦 अन्य' };
 // kind: sign of the change in the branch's count ('count' sets the number found when counting)
 const BMK = { in: { name: 'आएको / खरिद', ic: '📥', s: 1 }, out: { name: 'प्रयोग / खपत', ic: '📤', s: -1 }, bad: { name: 'बिग्रेको / हराएको', ic: '⚠️', s: -1 }, transfer: { name: 'अर्को शाखामा पठाएको', ic: '🔁', s: -1 }, count: { name: 'गन्ती गर्दा भेटिएको', ic: '🔢', s: 0 } };
 const MAIN = { id: 'main', name: 'मुख्य कार्यालय / कारखाना' };

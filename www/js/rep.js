@@ -109,8 +109,9 @@ const REP = {
   mg_month: ['📋 मासिक व्यवस्थापन सारांश', 'व्यवस्थापन', [], a => Object.assign(mgmt(a), { chart: 1 }), 2],
 };
 const REPF = { bcat: ['🗂️ सामानको किसिम', () => Object.entries(BCAT)],  item: ['🏭 उत्पादन', () => fgItems().map(i => [i.id, i.name])], raw: ['🌽 सामान', () => rawItems().map(i => [i.id, i.name])], any: ['📦 सामान', () => activeItems().map(i => [i.id, i.name])], machine: ['⚙️ मेसिन', () => machines().map(m => [m.id, machName(m.id)])], dept: ['🏢 विभाग', () => unitsOf('dept').map(d => [d.id, d.name])], staff: ['👷 कर्मचारी', () => activeStaff().map(s => [s.id, s.name])], party: ['🏪 ग्राहक', () => customers().map(p => [p.id, p.name])], supplier: ['🚚 सप्लायर', () => suppliers().map(p => [p.id, p.name])], cat: ['💸 खर्चको प्रकार', () => xcats().map(x => [x.id, x.name])] };
+const repOk = (key, d) => lvl() <= d[4] && (key[0] === 'f' && key[1] === '_' ? lvl() <= 3 || isFarm() : key[0] === 'v' && key[1] === '_' ? lvl() <= 3 || isDrv() : !isDrv());
 R.rep = (key, q) => {
-  const d = REP[key]; if (!d || lvl() > d[4]) return { title: 'रिपोर्ट', html: '<div class="empty">यो रिपोर्ट हेर्ने अनुमति छैन</div>' };
+  const d = REP[key]; if (!d || !repOk(key, d)) return { title: 'रिपोर्ट', html: '<div class="empty">यो रिपोर्ट हेर्ने अनुमति छैन</div>' };
   if (key === 'lakbook' && !q.any) q = Object.assign({}, q, { any: (fgItems()[0] || activeItems()[0] || {}).id });   // the register is for one item at a time
   const td = BS.today(), def = d[5] === 'today' ? [td, td] : d[5] === 'fy' ? [BS.fyStart(BS.fyOf(td)), td] : getRange({}), f = q.from && BS.valid(q.from) ? q.from : def[0], t = q.to && BS.valid(q.to) ? q.to : def[1];
   const r = d[3]({ f, t, q }), names = d[2].filter(k => q[k]).map(k => (REPF[k][1]().find(x => x[0] === q[k]) || [])[1]).filter(Boolean), keep = d[2].filter(k => q[k]).map(k => '&' + k + '=' + q[k]).join('');
@@ -131,7 +132,7 @@ R.rep = (key, q) => {
   };
 };
 R.reports = () => {
-  const g = {}; Object.entries(REP).filter(([, d]) => lvl() <= d[4]).forEach(([k, d]) => (g[d[1]] = g[d[1]] || []).push([k, d]));
-  return { title: '📊 रिपोर्ट', html: ['व्यवस्थापन', 'उत्पादन', 'कच्चा पदार्थ', 'खर्च र लागत', 'बिक्री', 'शाखा'].filter(n => g[n]).map(n => '<h3>' + n + '</h3><div class="rlist">' + g[n].map(([k, d]) => '<a class="lrow" href="#/rep/' + k + '"><span class="no">' + d[0].split(' ')[0] + '</span><span class="nm"><b>' + d[0].replace(/^\S+\s/, '') + '</b></span></a>').join('') + '</div>').join('') +
+  const g = {}; Object.entries(REP).filter(([k, d]) => repOk(k, d)).forEach(([k, d]) => (g[d[1]] = g[d[1]] || []).push([k, d]));
+  return { title: '📊 रिपोर्ट', html: ['व्यवस्थापन', 'फार्म', 'गाडी', 'उत्पादन', 'कच्चा पदार्थ', 'खर्च र लागत', 'बिक्री', 'शाखा'].filter(n => g[n]).map(n => '<h3>' + n + '</h3><div class="rlist">' + g[n].map(([k, d]) => '<a class="lrow" href="#/rep/' + k + '"><span class="no">' + d[0].split(' ')[0] + '</span><span class="nm"><b>' + d[0].replace(/^\S+\s/, '') + '</b></span></a>').join('') + '</div>').join('') +
     '<h3>जाँच र पहिलेका रिपोर्ट</h3><div class="rlist">' + [['check', '🔎 गल्ती जाँच'], ['rday', '📅 दैनिक चलान रिपोर्ट'], ['rsales', '🏪 शाखा अनुसार बिक्री'], ['rstock', '📦 स्टक आम्दानी-खर्च'], ['payments', '💰 रकम कारोबार'], ['salary', '📊 तलब पाना']].concat(lvl() <= 2 ? [['audits', '🕘 परिवर्तन इतिहास'], ['backup', '💾 ब्याकअप']] : []).map(x => '<a class="lrow" href="#/' + x[0] + '"><span class="no">' + x[1].split(' ')[0] + '</span><span class="nm"><b>' + x[1].replace(/^\S+\s/, '') + '</b></span></a>').join('') + '</div>' };
 };

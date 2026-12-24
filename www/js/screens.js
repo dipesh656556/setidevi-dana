@@ -11,7 +11,7 @@ function render() {
   let [route, arg, q] = parseHash();
   closeModal();
   if (cloud().locked && !isDemo()) route = 'cloud';                       // signed out: nothing is shown until login
-  if (!R[route] || (isBr() ? !BR_OK.includes(route) : lvl() > (ACC[route] || 4))) route = 'home';
+  if (!R[route] || (isDrv() ? !DRV_OK.includes(route) : isBr() ? !(BR_OK.includes(route) || (isFarm() && FARM_OK.includes(route))) : lvl() > (ACC[route] || 4))) route = 'home';
   const fn = R[route];
   let v; try { v = fn(arg, q); } catch (e) { console.error(e); v = { title: 'त्रुटि', html: '<div class="alert red">' + esc(e.message) + '</div>' }; }
   document.body.classList.toggle('big', !!S.settings.big);
@@ -46,7 +46,8 @@ function getRange(q, def = 'month') {
 /* ---------- line entry (used by chalan & purchase) ---------- */
 function linesBox(lines, rateKey, showStock) {
   const map = {}; (lines || []).forEach(l => { map[l.item] = l; });
-  const its = activeItems(); (lines || []).forEach(l => { if (!its.find(i => i.id === l.item)) { const it = anyId('items', l.item); if (it) its.push(it); } });
+  const SALE_OK = ['fg_dana', 'fg_pitho', 'fg_dhuto', 'i_2', 'i_2b'];   // chalan: only what the factory sells
+  const its = rateKey === 'saleRate' ? activeItems().filter(i => SALE_OK.includes(i.id)) : activeItems(); (lines || []).forEach(l => { if (!its.find(i => i.id === l.item)) { const it = anyId('items', l.item); if (it) its.push(it); } });
   if (!its.length) return '<div class="alert orange">पहिले <a href="#/items"><u>सामान</u></a> थप्नुहोस्।</div>';
   if (rateKey === 'buyRate') its.sort((a, b) => (isFG(a) ? 1 : 0) - (isFG(b) ? 1 : 0));
   let grp = ''; const grouped = its.some(isFG) && its.some(i => !isFG(i));

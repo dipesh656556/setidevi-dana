@@ -3,18 +3,20 @@
 
 /* ---------- levels ---------- */
 // 1 owner / super admin · 2 top management · 3 department manager / supervisor · 4 operator / employee
-const LV = { admin: 1, top: 2, sup: 3, staff: 3, op: 4, br: 4 };
+const LV = { admin: 1, top: 2, sup: 3, staff: 3, op: 4, br: 4, farm: 4, drv: 4 };
 const LVNAME = { 1: '👑 मालिक / एडमिन', 2: '🏢 उच्च व्यवस्थापन', 3: '👔 सुपरभाइजर / विभाग प्रमुख', 4: '👷 अपरेटर / कर्मचारी' };
-const ROLES = [{ v: 'admin', label: LVNAME[1] }, { v: 'top', label: LVNAME[2] }, { v: 'sup', label: LVNAME[3] }, { v: 'op', label: LVNAME[4] }, { v: 'br', label: '🏪 शाखा प्रमुख' }];
-const roleName = r => r === 'br' ? '🏪 शाखा प्रमुख' : LVNAME[LV[r] || 4];
+const ROLES = [{ v: 'admin', label: LVNAME[1] }, { v: 'top', label: LVNAME[2] }, { v: 'sup', label: LVNAME[3] }, { v: 'op', label: LVNAME[4] }, { v: 'br', label: '🏪 शाखा प्रमुख' }, { v: 'farm', label: '🐄 फार्म प्रमुख' }, { v: 'drv', label: '🚜 ट्र्याक्टर चालक' }];
+const roleName = r => r === 'br' ? '🏪 शाखा प्रमुख' : r === 'farm' ? '🐄 फार्म प्रमुख' : r === 'drv' ? '🚜 ट्र्याक्टर चालक' : LVNAME[LV[r] || 4];
 // a branch manager sees only the own branch: its things, the dana chalans it got, messages
-const isBr = () => (isDemo() ? cloud().role : cloud().role) === 'br';
+const isFarm = () => cloud().role === 'farm', isDrv = () => cloud().role === 'drv';
+const isBr = () => cloud().role === 'br' || isFarm();   // branch-like: sees only the own branch's things and chalans, no prices (the farm manager is a branch manager of the cow farm)
 const myBranch = () => isBr() ? cloud().dept || '' : '';
 const BR_OK = ['home', 'binv', 'bmove', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'chalans', 'chview', 'rep', 'reports'];
+const FARM_OK = ['cows', 'cow', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp', 'fdue', 'fmore'], DRV_OK = ['home', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'rep', 'reports'];
 function lvl() {
   const c = cloud(); return c.role ? LV[c.role] || 4 : 1;   // a phone that was never connected is its owner's own book
 }
-const myRole = () => isBr() ? 'br' : ({ 1: 'admin', 2: 'top', 3: 'sup', 4: 'op' }[lvl()]);
+const myRole = () => isDrv() ? 'drv' : isFarm() ? 'farm' : isBr() ? 'br' : ({ 1: 'admin', 2: 'top', 3: 'sup', 4: 'op' }[lvl()]);
 const myDept = () => cloud().dept || '';
 // lowest level that may open each screen (not listed = everyone)
 const ACC = {
@@ -265,6 +267,8 @@ function notices() {
   live('comments').filter(c => c.to === myId() && !isMine(c) && c.date >= BS.addDays(td, -7)).forEach(c => { const r = byId(c.col, c.rid); if (r) add('cm' + c.id, '💬', c.by + ': ' + c.text, txHref(c.col, r)); });
   const late = new Date().toTimeString().slice(0, 5) >= (S.settings.deadline || '17:00');
   if (l >= 3 && !isBr() && late && !live('reports').some(r => isMine(r) && r.date === td)) add('dl' + td, '⏰', 'आजको रिपोर्ट पठाउन बाँकी छ', '#/report/new', 'warn');
+  if (isFarm() || (l <= 3 && !isBr() && !isDrv() && live('cows').length)) farmDue().filter(x => x.left <= 7).forEach(x => add('fd' + x.href + x.date, x.ic, x.text + ' — ' + leftTxt(x.left), x.href, x.left < 0 ? 'bad' : 'warn'));
+  if (isDrv() || (l <= 3 && !isBr() && live('vtrips').length + live('vfuel').length)) vehAlerts().forEach(x => add('vd' + x.text + x.date, x.ic, x.text + (x.meter ? '' : ' — ' + leftTxt(x.left)), x.href, x.left < 0 ? 'bad' : 'warn'));
   if (l <= 3) {
     const pe = pendingFor(); if (pe.length) add('pend' + pe.length + pe[pe.length - 1].r.id, '✅', nd(pe.length) + ' रेकर्ड स्वीकृति / जाँचको लागि बाँकी', '#/approvals', 'warn');
     lowStock().forEach(i => add('low' + i.id + td, '📦', (isFG(i) ? 'तयारी माल कम: ' : 'कच्चा पदार्थ कम — मगाउनुहोस्: ') + i.name + ' (' + num(stockOf(i.id)) + ' ' + i.unit + ')', '#/item/' + i.id, 'bad'));
@@ -303,7 +307,7 @@ async function setupReminder() {
 
 /* ---------- photos / bills ---------- */
 // The record only keeps the photo's id. The picture is stored on the phone and uploaded to the Sheet's Files tab.
-function photosField(ids) { return '<div class="lb">📷 बिल / फोटो</div><div class="phs" data-ids="' + esc((ids || []).join(',')) + '"></div><label class="btn grey">📷 फोटो / बिल थप्ने<input type="file" id="phin" accept="image/*,application/pdf" hidden multiple></label>'; }
+function photosField() { return ''; }   // photo / bill upload removed (Firebase free plan has no file storage)
 function bindPhotos() {
   const box = $('.phs'); if (!box) return; const ids = () => box.dataset.ids ? box.dataset.ids.split(',') : [];
   const draw = async () => { box.innerHTML = ids().map(id => '<div class="ph" data-ph="' + id + '"><span>⏳</span>' + (box.dataset.ro ? '' : '<button type="button" data-rm="' + id + '">✖</button>') + '</div>').join(''); for (const id of ids()) { const d = await getPhoto(id), el = $('[data-ph="' + id + '"] span', box); if (el) el.outerHTML = !d ? '<span>📷 इन्टरनेट चाहिन्छ</span>' : /^data:image/.test(d) ? '<img src="' + d + '" onclick="modal(\'<img class=full src=\'+this.src+\'>\')">' : '<a class="pdfl" download="' + id + '.pdf" href="' + d + '">📄 PDF</a>'; } };

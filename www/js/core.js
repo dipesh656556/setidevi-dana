@@ -2,13 +2,14 @@
 /* ========== Core: state, storage, formatting, widgets ========== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 
 // Every record has: id, u (last change time), by (user), del (true = deleted, kept so the delete reaches other phones)
 const COLS = ['items', 'parties', 'purchases', 'chalans', 'payments', 'adjusts', 'staff', 'attend', 'staffpay', 'work'];
 const NEW_COLS = ['machines', 'units', 'xcats', 'prods', 'expenses', 'reports', 'comments', 'msgs', 'acks', 'audits'];
 const NEW3 = ['bitems', 'bmoves'];               // branch furniture / tools / supplies and their movements
-NEW_COLS.forEach(c => COLS.push(c)); NEW3.forEach(c => { COLS.push(c); NEW_COLS.push(c); });
+const NEW4 = ['cows', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp', 'vehs', 'vtrips', 'vfuel', 'vserv', 'vexp'];   // cow farm + tractor records
+NEW_COLS.forEach(c => COLS.push(c)); NEW3.forEach(c => { COLS.push(c); NEW_COLS.push(c); }); NEW4.forEach(c => { COLS.push(c); NEW_COLS.push(c); });
 // business records that go through: draft → submitted → review → approved
 const TX = ['purchases', 'chalans', 'payments', 'adjusts', 'staffpay', 'prods', 'expenses', 'reports'];
 
@@ -27,6 +28,9 @@ const VEH0 = 'सेतीदेवी ट्याक्टर (म प्र �
 const SEED_BITEMS = [['bi_table', 'टेबल', 'furn', 'थान'], ['bi_chair_p', 'कुर्सी (प्लास्टिक)', 'furn', 'थान'], ['bi_chair_w', 'कुर्सी (काठ)', 'furn', 'थान'], ['bi_rack', 'र्‍याक / दराज', 'furn', 'थान'],
   ['bi_pump', 'मिल्क पम्प', 'tool', 'थान'], ['bi_pipe', 'पाइप (दूध तान्ने)', 'tool', 'मिटर'], ['bi_can40', 'दूध क्यान (४० लिटर)', 'tool', 'थान'], ['bi_bucket', 'बाल्टिन', 'tool', 'थान'], ['bi_lacto', 'ल्याक्टोमिटर', 'tool', 'थान'], ['bi_scale', 'तराजु / मेसिन', 'tool', 'थान'],
   ['bi_surf', 'सर्फ (वासिङ पाउडर)', 'clean', 'प्याकेट'], ['bi_soap', 'साबुन', 'clean', 'थान'], ['bi_brush', 'ब्रस', 'clean', 'थान'], ['bi_cloth', 'पोछा / सफा गर्ने कपडा', 'clean', 'थान'], ['bi_liquid', 'सफा गर्ने झोल (डिटर्जेन्ट)', 'clean', 'लिटर']];
+// things the cow farm keeps in store: feed and medicine (the farm is a branch, so these use the branch-things register)
+const SEED_FITEMS = [['bi_f_dana', 'गाईको दाना', 'feed', 'केजी'], ['bi_f_ghas', 'सुकेको घाँस / हे', 'feed', 'केजी'], ['bi_f_paral', 'पराल', 'feed', 'केजी'], ['bi_f_mineral', 'मिनरल मिक्स', 'feed', 'केजी'], ['bi_f_salt', 'नुन', 'feed', 'केजी'],
+  ['bi_f_calc', 'क्यालसियम (औषधि)', 'med', 'बोतल'], ['bi_f_worm', 'जुकाको औषधि', 'med', 'थान'], ['bi_f_anti', 'एन्टिबायोटिक', 'med', 'थान'], ['bi_f_vacc', 'खोपको औषधि', 'med', 'डोज'], ['bi_f_semen', 'सिमेन (कृत्रिम गर्भाधान)', 'med', 'डोज']];
 const SEED_UNITS = [['u_prod', 'उत्पादन', 'dept'], ['u_store', 'गोदाम', 'dept'], ['u_sale', 'बिक्री / ढुवानी', 'dept'], ['u_admin', 'प्रशासन / लेखा', 'dept'], ['w_main', 'मुख्य गोदाम', 'wh'], ['b_main', 'मुख्य शाखा', 'branch']];
 const SEED_XCATS = [['x_labour', 'ज्याला / मजदुरी', 'labour'], ['x_repair', 'मेसिन मर्मत', 'maint'], ['x_elec', 'बिजुली', 'elec'], ['x_fuel', 'इन्धन', 'trans'], ['x_trans', 'ढुवानी / यातायात', 'trans'], ['x_load', 'लोड / अनलोड', 'trans'], ['x_office', 'कार्यालय खर्च', 'other'], ['x_food', 'खाजा / खाना', 'other'], ['x_pack', 'प्याकिङ (बोरा, धागो)', 'pack'], ['x_maint', 'सम्भार (सर्भिस)', 'maint'], ['x_other', 'अन्य खर्च', 'other']];
 
@@ -37,7 +41,7 @@ const DEFAULT_STATE = () => ({
     digits: 'ne', big: false, seeded: false, shareText: true, showBal: true, lang: 'ne', cal: 'bs', vehicle: VEH0, labourMode: 'paid', deadline: '17:00', cashOpen: 0, bankOpen: 0, unusual: 2, boraKg: 50,
   },
   items: [], parties: [], purchases: [], chalans: [], payments: [], adjusts: [], staff: [], attend: [], staffpay: [], work: [], conf: [],
-  machines: [], units: [], xcats: [], prods: [], expenses: [], reports: [], comments: [], msgs: [], acks: [], audits: [], bitems: [], bmoves: [], users: [], fileq: {},
+  machines: [], units: [], xcats: [], prods: [], expenses: [], reports: [], comments: [], msgs: [], acks: [], audits: [], bitems: [], bmoves: [], ...Object.fromEntries(NEW4.map(c => [c, []])), users: [], fileq: {},
   dirty: {},
 });
 let S = DEFAULT_STATE();
@@ -120,6 +124,11 @@ function seed() {
     SEED_BITEMS.forEach(([id, name, cat, unit], i) => { if (!anyId('bitems', id)) S.bitems.push({ id, name, cat, variant: '', unit, order: i + 1, active: true, u: t0, by: '' }); });
     if (!anyId('items', 'i_2b')) S.items.push({ id: 'i_2b', name: 'पिना (५० केजी)', unit: 'बोरा', kgPer: 50, buyRate: '', saleRate: 3000, opening: 0, minQty: '', order: 2.5, active: true, u: t0, by: '' });
     S.settings.seeded3 = true; persist();
+  }
+  if (!S.settings.seeded4) {
+    SEED_FITEMS.forEach(([id, name, cat, unit], i) => { if (!anyId('bitems', id)) S.bitems.push({ id, name, cat, variant: '', unit, order: 100 + i, active: true, u: t0, by: '' }); });
+    if (!anyId('vehs', 'v_1')) S.vehs.push({ id: 'v_1', name: 'सेतीदेवी ट्याक्टर', no: 'म प्र ०३-००२ त ०३२६', fuel: 'डिजेल', munit: 'घण्टा', meter: '', ins: '', blue: '', tax: '', poll: '', svcEvery: 250, active: true, order: 1, u: t0, by: '' });
+    S.settings.seeded4 = true; persist();
   }
   if (S.settings.seeded) return;
   SEED_PARTIES.forEach(([id, name, type], i) => { if (!anyId('parties', id)) S.parties.push({ id, name, type, phone: '', opening: 0, order: i + 1, active: true, u: t0, by: '' }); });

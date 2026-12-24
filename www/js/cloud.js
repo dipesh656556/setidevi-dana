@@ -2,8 +2,8 @@
 /* ========== Online: one shared Google Sheet for every phone (phone + PIN login) ========== */
 const SYNC_COLS = COLS.concat(['conf']);
 // an older server does not know the new kinds of record: keep them waiting on the phone until it is updated
-const srvOld = () => loggedIn() && !!cloud().lastSync && !(cloud().srv >= 3);
-const canSend = k => { const c = k.slice(0, k.indexOf(':')), v = cloud().srv || 0; return NEW3.includes(c) ? v >= 3 : v >= 2 || !NEW_COLS.includes(c); };
+const srvOld = () => loggedIn() && !!cloud().lastSync && !(cloud().srv >= 4);
+const canSend = k => { const c = k.slice(0, k.indexOf(':')), v = cloud().srv || 0; return NEW4.includes(c) ? v >= 4 : NEW3.includes(c) ? v >= 3 : v >= 2 || !NEW_COLS.includes(c); };
 const cloud = () => (S.cloud = S.cloud || { url: '', phone: '', token: '', name: '', role: '', cursor: 0, lastSync: '', lastError: '' });
 const cloudUrl = () => (typeof CLOUD_URL !== 'undefined' && CLOUD_URL) || cloud().url || '';
 const loggedIn = () => !isDemo() && !!(cloud().token && cloud().phone);
@@ -36,6 +36,19 @@ function cloudView(col, r) {
     case 'audits': return { date: r.date, kind: r.col, record: r.rid, action: r.act, reason: r.why };
     case 'bitems': return { name: r.name, category: (BCAT[r.cat] || ''), variant: r.variant, unit: r.unit, active: r.active === false ? 'no' : 'yes' };
     case 'bmoves': return { date: r.date, branch: brName(r.branch), item: bitemName(r.item), kind: (BMK[r.kind] || {}).name, qty: r.qty, to_branch: r.to ? brName(r.to) : '', note: r.note };
+    case 'cows': return { tag: r.tag, name: r.name, breed: r.breed, sex: r.sex, status: COW_ST[r.status], born: r.dob, mother: r.mother ? cowName(r.mother) : '', source: r.src === 'bought' ? 'किनेको' : 'फार्ममै', price: r.price || '', weight_kg: r.weight || '', note: r.note };
+    case 'fmilk': return { date: r.date, cow: cowName(r.cow), morning_l: r.am || '', evening_l: r.pm || '', total_l: r3((+r.am || 0) + (+r.pm || 0)) };
+    case 'fmsale': return { date: r.date, to: r.to, litres: r.lit, fat: r.fat || '', rate: r.rate || '', amount: r.amount || '', note: r.note };
+    case 'ftreat': return { date: r.date, cow: cowName(r.cow), problem: r.problem, medicine: r.medicine, vet: r.vet, cost: r.cost || '', follow_up: r.next || '', result: r.res, note: r.note };
+    case 'fbreed': return { date: r.date, cow: cowName(r.cow), what: (BRK[r.kind] || '').replace(/^\S+\s/, ''), bull_semen: r.bull || '', result: r.result === 'positive' ? 'गाभिन' : r.result === 'negative' ? 'गाभिन छैन' : '', expected_calving: r.exp || '', calf: r.calfTag || '', note: r.note };
+    case 'fvacc': return { date: r.date, cow: cowName(r.cow), kind: r.kind, name: r.name, next: r.next || '', cost: r.cost || '', note: r.note };
+    case 'ffeed': return { date: r.date, cow: cowName(r.cow), feed: r.item ? bitemName(r.item) : r.what, qty_kg: r.qty, rate: r.rate || '', amount: r.amount || '', note: r.note };
+    case 'fexp': return { date: r.date, in_out: r.kind === 'in' ? 'आम्दानी' : 'खर्च', category: r.cat, amount: r.amount, note: r.note };
+    case 'vehs': return { name: r.name, no: r.no, fuel: r.fuel, meter_unit: r.munit, start_meter: r.meter || '', service_every: r.svcEvery || '', insurance: r.ins || '', bluebook: r.blue || '', road_tax: r.tax || '', pollution: r.poll || '', active: r.active === false ? 'no' : 'yes' };
+    case 'vtrips': return { date: r.date, vehicle: vehName(r.veh), kind: (VK[r.kind] || '').replace(/^\S+\s/, ''), chalan: r.chalan ? chalanNo(anyId('chalans', r.chalan) || {}) : '', place: r.place, goods: r.what, bora: r.bora || '', trips: r.n || 1, meter_from: r.m0 || '', meter_to: r.m1 || '', fare: r.fare || '', note: r.note };
+    case 'vfuel': return { date: r.date, vehicle: vehName(r.veh), what: r.what, litres: r.lit, rate: r.rate || '', amount: r.amount || '', meter: r.meter || '', place: r.place, note: r.note };
+    case 'vserv': return { date: r.date, vehicle: vehName(r.veh), kind: r.kind, details: r.desc, cost: r.cost || '', meter: r.meter || '', workshop: r.shop, next_service_at: r.nextm || '', note: r.note };
+    case 'vexp': return { date: r.date, vehicle: vehName(r.veh), kind: r.kind, amount: r.amount, note: r.note };
     case 'conf': return { org: r.org, addr: r.addr, phone: r.phone, pan: r.pan };
   }
   return {};
@@ -121,13 +134,7 @@ async function cloudSync(manual) {
   } finally { syncing = false; }
 }
 function wipeSynced() { const keep = r => r.u && r.u < '2001'; SYNC_COLS.forEach(col => { S[col] = (S[col] || []).filter(r => keep(r) || S.dirty[col + ':' + r.id]); }); S.settings.seeded = S.settings.seeded2 = S.settings.seeded3 = false; seed(); _cc.clear(); }
-async function sendPhotos() {
-  const c = cloud(); if (!(c.srv >= 2)) return;
-  for (const id of Object.keys(S.fileq || {}).slice(0, 10)) {
-    const d = await DB.get('file:' + id); if (!d) { delete S.fileq[id]; continue; }
-    const r = await cloudCall({ action: 'putfile', phone: c.phone, token: c.token, id, data: d }); if (r.ok) delete S.fileq[id]; else break;
-  }
-}
+async function sendPhotos() { S.fileq = {}; }
 function refreshCloudBadge() { const el = $('#cloudbadge'); if (el) el.outerHTML = cloudBadge(); }
 function cloudBadge() {
   if (isDemo()) return '';
