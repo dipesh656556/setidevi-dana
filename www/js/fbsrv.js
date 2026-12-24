@@ -37,6 +37,7 @@ function fbAudience(col, r) {
     case 'machines': case 'units': case 'xcats': case 'attend': return ['top', 'm', 'op'];
     case 'prods': case 'work': return ['top', 'm', u];
     case 'bitems': return ['top', 'g'];
+    case 'mem': return ['top', 'm', 'b:' + r.br];
     case 'bmoves': return ['top', 'm', 'b:' + r.branch].concat(r.to ? ['b:' + r.to] : []);
   }
   if (FARMKINDS.includes(col)) return ['top', 'm', 'farm'];

@@ -2,14 +2,15 @@
 /* ========== Core: state, storage, formatting, widgets ========== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 
 // Every record has: id, u (last change time), by (user), del (true = deleted, kept so the delete reaches other phones)
 const COLS = ['items', 'parties', 'purchases', 'chalans', 'payments', 'adjusts', 'staff', 'attend', 'staffpay', 'work'];
 const NEW_COLS = ['machines', 'units', 'xcats', 'prods', 'expenses', 'reports', 'comments', 'msgs', 'acks', 'audits'];
 const NEW3 = ['bitems', 'bmoves'];               // branch furniture / tools / supplies and their movements
 const NEW4 = ['cows', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp', 'vehs', 'vtrips', 'vfuel', 'vserv', 'vexp'];   // cow farm + tractor records
-NEW_COLS.forEach(c => COLS.push(c)); NEW3.forEach(c => { COLS.push(c); NEW_COLS.push(c); }); NEW4.forEach(c => { COLS.push(c); NEW_COLS.push(c); });
+const NEW5 = ['mem'];   // farmers + their milk (copied from Dairy co.)
+NEW_COLS.forEach(c => COLS.push(c)); NEW5.forEach(c => { COLS.push(c); NEW_COLS.push(c); }); NEW3.forEach(c => { COLS.push(c); NEW_COLS.push(c); }); NEW4.forEach(c => { COLS.push(c); NEW_COLS.push(c); });
 // business records that go through: draft → submitted → review → approved
 const TX = ['purchases', 'chalans', 'payments', 'adjusts', 'staffpay', 'prods', 'expenses', 'reports'];
 
@@ -41,7 +42,7 @@ const DEFAULT_STATE = () => ({
     digits: 'ne', big: false, seeded: false, shareText: true, showBal: true, lang: 'ne', cal: 'bs', vehicle: VEH0, labourMode: 'paid', deadline: '17:00', cashOpen: 0, bankOpen: 0, unusual: 2, boraKg: 50,
   },
   items: [], parties: [], purchases: [], chalans: [], payments: [], adjusts: [], staff: [], attend: [], staffpay: [], work: [], conf: [],
-  machines: [], units: [], xcats: [], prods: [], expenses: [], reports: [], comments: [], msgs: [], acks: [], audits: [], bitems: [], bmoves: [], ...Object.fromEntries(NEW4.map(c => [c, []])), users: [], fileq: {},
+  machines: [], units: [], xcats: [], prods: [], expenses: [], reports: [], comments: [], msgs: [], acks: [], audits: [], bitems: [], bmoves: [], ...Object.fromEntries(NEW4.concat(NEW5).map(c => [c, []])), users: [], fileq: {},
   dirty: {},
 });
 let S = DEFAULT_STATE();

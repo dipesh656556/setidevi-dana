@@ -11,7 +11,7 @@ const roleName = r => r === 'br' ? '🏪 शाखा प्रमुख' : r ==
 const isFarm = () => cloud().role === 'farm', isDrv = () => cloud().role === 'drv';
 const isBr = () => cloud().role === 'br' || isFarm();   // branch-like: sees only the own branch's things and chalans, no prices (the farm manager is a branch manager of the cow farm)
 const myBranch = () => isBr() ? cloud().dept || '' : '';
-const BR_OK = ['home', 'binv', 'bmove', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'chalans', 'chview', 'rep', 'reports'];
+const BR_OK = ['home', 'binv', 'mem', 'memv', 'bmove', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'chalans', 'chview', 'rep', 'reports'];
 const FARM_OK = ['cows', 'cow', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp', 'fdue', 'fmore'], DRV_OK = ['home', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'rep', 'reports'];
 function lvl() {
   const c = cloud(); return c.role ? LV[c.role] || 4 : 1;   // a phone that was never connected is its owner's own book

@@ -188,7 +188,7 @@ R.cloud = () => {
       '<p class="help">अन्तिम सिंक: ' + (c.lastSync ? new Date(c.lastSync).toLocaleString('en-GB') : '—') + '</p>' +
       '<button class="btn big green" id="sync">🔄 अहिले सिंक गर्ने</button><button class="btn grey" id="full">⬇️ सबै डाटा फेरि तान्ने</button></div>' +
       '<p class="help">इन्टरनेट भएको बेला हरेक सेभपछि र हरेक ५ मिनेटमा आफैं सिंक हुन्छ।</p>' +
-      (lvl() === 1 ? '<button class="btn grey" id="mig">⬆️ यो फोनको सबै डाटा Firebase मा पठाउने (एकपटक)</button>' : '') +
+      (lvl() === 1 ? '<label class="btn grey">📥 Dairy co. बाट आएको फाइल (सदस्य र दूध) import<input type="file" id="memf" accept=".json" hidden></label>' : '') + (lvl() === 1 ? '<button class="btn grey" id="mig">⬆️ यो फोनको सबै डाटा Firebase मा पठाउने (एकपटक)</button>' : '') +
       (c.srv >= 2 ? '<button class="btn grey" id="chpin">🔢 PIN फेर्ने</button>' : '') + (lvl() === 1 && c.srv >= 2 ? '<a class="btn blue" href="#/users">👥 प्रयोगकर्ता र तह</a>' : '') +
       '<button class="btn red" id="logout">🚪 लगआउट</button>' + urlBox,
     after() {
@@ -197,6 +197,7 @@ R.cloud = () => {
         const m = modal('<form onsubmit="return false"><h3>🔢 PIN फेर्ने</h3>' + ['पुरानो PIN', 'नयाँ PIN (४–६ अंक)'].map((l, i) => fld(l, '<input class="inp num pin" name="p' + i + '" inputmode="numeric" maxlength="6" type="password">')).join('') + '<button class="btn green" id="pok">💾 सेभ</button></form>');
         $('#pok').onclick = async () => { const v = vals(m); try { const r = await cloudCall({ action: 'setpin', phone: c.phone, token: c.token, old: cleanDigits(v.p0), pin: cleanDigits(v.p1) }); toast(r.ok ? '✔ PIN फेरियो' : '⚠️ ' + (ERR[r.error] || r.error)); if (r.ok) { c.token = r.token; persist(); closeModal(); } } catch (e) { toast('⚠️ ' + (ERR[e.message] || 'जडान हुन सकेन')); } };
       };
+      const mf = $('#memf'); if (mf) mf.onchange = async () => { const f = mf.files[0]; if (!f) return; try { const n = memImport(await f.text()); toast('✔ ' + nd(n) + ' सदस्य थपियो / अपडेट भयो'); await cloudSync(true); render(); } catch (e) { toast('⚠️ फाइल मिलेन'); } };
       const mg = $('#mig'); if (mg) mg.onclick = async () => { if (!(await ask('यो फोनमा भएका सबै रेकर्ड Firebase मा पठाउने? (पहिले नै गएका फेरि लेखिँदैन, केही मिनेट लाग्न सक्छ)'))) return; let n = 0; SYNC_COLS.forEach(col => (S[col] || []).forEach(r => { if (r.u && r.u > '2001') { S.dirty[col + ':' + r.id] = 1; n++; } })); persist(); toast('⏳ ' + nd(n) + ' रेकर्ड पठाउँदै…'); await cloudSync(true); render(); };
       $('#full').onclick = async () => { c.cursor = 0; await cloudSync(true); render(); };
       $('#logout').onclick = async () => {
