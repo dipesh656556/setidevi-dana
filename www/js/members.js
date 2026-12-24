@@ -31,28 +31,51 @@ R.mem = (a, q) => {
 R.memv = (id, q) => {
   const m = byId('mem', id); if (!m) return { title: 'सदस्य', html: '<div class="card">भेटिएन</div>' };
   const months = [...new Set((m.d || []).map(r => +String(r[0]).slice(0, 2)))].sort((x, y) => MEMMON.indexOf(x) - MEMMON.indexOf(y)), mo = +q.m || months[months.length - 1];
-  const amt = {}; (m.mon || []).forEach(r => { amt[+r[0]] = r[4]; });
+  const amt = {}; (m.mon || []).forEach(r => { if (r[4]) amt[+r[0]] = r[4]; }); Object.keys(m.pay || {}).forEach(k => { const mo = +k.split('-')[0]; if (!amt[mo] || typeof amt[mo] === 'number') amt[mo] = (amt[mo] || 0) + (+m.pay[k][2] || 0); });
   const days = (m.d || []).filter(r => +String(r[0]).slice(0, 2) === mo);
   return {
     title: '👨‍🌾 ' + esc(m.name),
     html: '<div class="card"><b>' + esc(m.name) + '</b><br><small>सदस्य नं. ' + esc(m.fno) + (m.mno ? ' · शेयर नं. ' + esc(m.mno) : '') + ' · ' + esc(brName(m.br)) + (m.phone ? ' · ☎ ' + esc(m.phone) : '') + '</small></div>' +
       '<h3>📅 महिना अनुसार</h3><div class="report"><table class="tbl"><thead><tr><th>महिना</th><th class="n">बिहान</th><th class="n">साँझ</th><th class="n">जम्मा लि.</th><th class="n">रकम</th></tr></thead><tbody>' +
-      months.map(n => { const ds = (m.d || []).filter(r => +String(r[0]).slice(0, 2) === n), a = ds.reduce((t, r) => t + (+r[1] || 0), 0), e = ds.reduce((t, r) => t + (+r[2] || 0), 0); return '<tr class="tap" onclick="go(\'#/memv/' + m.id + '?m=' + n + '\')"><td>' + monName(n) + '</td><td class="n">' + num(a) + '</td><td class="n">' + num(e) + '</td><td class="n"><b>' + num(a + e) + '</b></td><td class="n">' + (amt[n] ? esc(amt[n]) : '—') + '</td></tr>'; }).join('') +
+      months.map(n => { const ds = (m.d || []).filter(r => +String(r[0]).slice(0, 2) === n), a = ds.reduce((t, r) => t + (+r[1] || 0), 0), e = ds.reduce((t, r) => t + (+r[2] || 0), 0); return '<tr class="tap" onclick="go(\'#/memv/' + m.id + '?m=' + n + '\')"><td>' + monName(n) + '</td><td class="n">' + num(a) + '</td><td class="n">' + num(e) + '</td><td class="n"><b>' + num(a + e) + '</b></td><td class="n">' + (amt[n] ? (typeof amt[n] === 'number' ? num(amt[n]) : esc(amt[n])) : '—') + '</td></tr>'; }).join('') +
       '<tr><td><b>जम्मा</b></td><td></td><td></td><td class="n"><b>' + num(memTot(m)) + '</b></td><td></td></tr></tbody></table></div>' +
+      payTable(m) +
       '<h3>🥛 ' + monName(mo) + ' — दैनिक</h3><div class="report"><table class="tbl"><thead><tr><th>मिति</th><th class="n">बिहान</th><th class="n">साँझ</th><th class="n">जम्मा</th></tr></thead><tbody>' +
       days.map(r => '<tr><td>' + nd(String(r[0]).replace('-', '/')) + '</td><td class="n">' + num(r[1]) + '</td><td class="n">' + num(r[2]) + '</td><td class="n"><b>' + num((+r[1] || 0) + (+r[2] || 0)) + '</b></td></tr>').join('') + '</tbody></table></div>' +
       '<p class="muted">यो डाटा Dairy co. बाट लिइएको हो (हेर्न मात्र)। अन्तिम अपडेट: ' + esc(String(m.imp || '').slice(0, 10)) + '</p>',
   };
 };
+// 15-day payment sheet (from Dairy co. "Farmer Report"): milk, rate, amount, savings, loan cut, net
+function payTable(m) {
+  const ks = Object.keys(m.pay || {}).sort((a, b) => { const [x, y] = a.split('-').map(Number), [p, q] = b.split('-').map(Number); return MEMMON.indexOf(x) - MEMMON.indexOf(p) || y - q; });
+  if (!ks.length) return '';
+  const T = [0, 0, 0, 0, 0, 0, 0]; ks.forEach(k => m.pay[k].forEach((v, i) => { T[i] += +v || 0; }));
+  return '<h3>💰 १५ दिनको भुक्तानी</h3><div class="report"><table class="tbl"><thead><tr><th>अवधि</th><th class="n">दूध</th><th class="n">दर</th><th class="n">रकम</th><th class="n">चाडपर्ब</th><th class="n">मासिक बचत</th><th class="n">ऋण कट्टी</th><th class="n">खुद</th></tr></thead><tbody>' +
+    ks.map(k => { const [mo, se] = k.split('-').map(Number), v = m.pay[k]; return '<tr><td>' + monName(mo) + (se === 1 ? ' १–१५' : ' १६–अन्त्य') + '</td><td class="n">' + num(v[0]) + '</td><td class="n">' + num(v[1]) + '</td><td class="n">' + num(v[2]) + '</td><td class="n">' + (v[3] ? num(v[3]) : '') + '</td><td class="n">' + (v[4] ? num(v[4]) : '') + '</td><td class="n">' + (v[5] ? num(v[5]) : '') + '</td><td class="n"><b>' + num(v[6]) + '</b></td></tr>'; }).join('') +
+    '<tr><td><b>जम्मा</b></td><td class="n">' + num(T[0]) + '</td><td></td><td class="n"><b>' + num(T[2]) + '</b></td><td class="n">' + num(T[3]) + '</td><td class="n">' + num(T[4]) + '</td><td class="n">' + num(T[5]) + '</td><td class="n"><b>' + num(T[6]) + '</b></td></tr></tbody></table></div>';
+}
 // owner: read the file made from Dairy co. and add / refresh the members
 function memImport(txt) {
-  const j = JSON.parse(txt); if (!j || !j.farmers || !j.milk) throw new Error('bad');
+  const j = JSON.parse(txt); if (j && j.pay && !j.farmers) return memImportPay(j);
+  if (!j || !j.farmers || !j.milk) throw new Error('bad');
   const now = new Date().toISOString(); let n = 0;
   j.farmers.forEach(f => {
     const br = MEMBR[f.cid]; if (!br) return; const mm = j.milk[f.id] || { d: [], m: [] }, id = 'mb' + f.id;
-    const rec = { id, did: f.id, fno: f.fno, mno: f.mno || '', name: f.name, phone: f.phone || '', br, fy: j.fy, d: mm.d, mon: (mm.m || []).map(r => [+r[0], r[2], r[3], r[4], r[5] || '']), imp: now };
-    const old = anyId('mem', id); if (old && JSON.stringify([old.name, old.phone, old.d, old.mon]) === JSON.stringify([rec.name, rec.phone, rec.d, rec.mon])) return;
+    const rec = { id, did: f.id, fno: f.fno, mno: f.mno || '', name: f.name, phone: f.phone || '', br, fy: j.fy, d: mm.d, pay: mm.pay || {}, mon: (mm.m || []).map(r => [+r[0], r[2], r[3], r[4], r[5] || '']), imp: now };
+    const old = anyId('mem', id); if (old && JSON.stringify([old.name, old.phone, old.d, old.mon, old.pay]) === JSON.stringify([rec.name, rec.phone, rec.d, rec.mon, rec.pay])) return;
     rec.u = now; rec.by = me(); rec.uid = (old && old.uid) || myId(); const i = S.mem.findIndex(r => r.id === id); if (i >= 0) S.mem[i] = rec; else S.mem.push(rec); S.dirty['mem:' + id] = 1; n++;
+  });
+  persist(); return n;
+}
+// the 15-day payment file: add each member's payment rows to the member already there (matched by branch + farmer no.)
+function memImportPay(j) {
+  const now = new Date().toISOString(); let n = 0;
+  Object.keys(j.pay).forEach(cid => {
+    const br = MEMBR[cid]; if (!br) return; const mine = {}; memAll().forEach(m => { if (m.br === br) mine[String(m.fno)] = m; });
+    Object.keys(j.pay[cid]).forEach(fno => {
+      const m = mine[fno]; if (!m) return; const p = j.pay[cid][fno].p; if (JSON.stringify(m.pay || {}) === JSON.stringify(p)) return;
+      m.pay = p; m.u = now; m.by = me(); S.dirty['mem:' + m.id] = 1; n++;
+    });
   });
   persist(); return n;
 }
