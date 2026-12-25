@@ -42,24 +42,22 @@ R.per = (a, q) => {
 };
 // admin: all branches together for one period
 R.perall = (a, q) => {
-  const allp = [...new Set(perAll().map(r => r.per))].sort().reverse(), per = allp.includes(q.p) ? q.p : allp[0], brs = branches().filter(b => b.id !== 'main' && b.type === 'center');
+  const allp = perPeriods('milkpay', ''), per = allp.includes(q.p) ? q.p : allp[0], brs = branches().filter(b => b.id !== 'main' && b.type === 'center');
   if (!per) return { title: '📊 सबै शाखा', html: '<div class="card">अहिले हिसाब आएको छैन।</div>' };
-  const C = (h, r) => ({ h, r: r ? 1 : 0 }), pay = [], loan = [], sv = [];
-  const rows = brs.map(b => { const m = perRec('milkpay', per, b.id), l = perRec('loan', per, b.id), s = perRec('msave', per, b.id), mr = m ? m.rows : [], lr = l ? l.rows : [], sr = s ? s.rows : [];
-    return [b.name, nd(mr.length), num(sumc(mr, 2)), f0(sumc(mr, 6)), f0(sumc(mr, 7)), f0(sumc(mr, 8)), f0(sumc(mr, 9)), f0(sumc(mr, 10)), f0(sumc(mr, 11)), f0(sumc(lr, 2)), f0(sumc(lr, 5)), f0(sumc(sr, 3))]; });
-  const tot = i => rows.reduce((t, r) => t + (+String(r[i]).replace(/[^\d.\-०-९]/g, '') || 0), 0); void tot;
-  const raw = brs.map(b => { const m = perRec('milkpay', per, b.id), l = perRec('loan', per, b.id), s = perRec('msave', per, b.id); return [m ? m.rows.length : 0, m ? sumc(m.rows, 2) : 0, m ? sumc(m.rows, 6) : 0, m ? sumc(m.rows, 7) : 0, m ? sumc(m.rows, 8) : 0, m ? sumc(m.rows, 9) : 0, m ? sumc(m.rows, 10) : 0, m ? sumc(m.rows, 11) : 0, l ? sumc(l.rows, 2) : 0, l ? sumc(l.rows, 5) : 0, s ? sumc(s.rows, 3) : 0]; });
+  const lp = perPeriods('loan', '')[0] || '', C = (h, r) => ({ h, r: r ? 1 : 0 }), g = (k, p, b) => { const r = perRec(k, p, b); return r ? r.rows : []; };
+  const raw = brs.map(b => { const m = g('milkpay', per, b.id), l = g('loan', lp, b.id), s = g('msave', per, b.id), rem = r => Math.max(0, (+r[2] || 0) - Math.max(0, (+r[5] || 0) - (+r[3] || 0) - (+r[4] || 0))); return [m.length, sumc(m, 2), sumc(m, 6), sumc(m, 7), sumc(m, 8), sumc(m, 9), sumc(m, 10), sumc(m, 11), l.length, sumc(l, 2), sumc(l, 5), l.reduce((t, r) => t + rem(r), 0), sumc(s, 3)]; });
   const T = raw.reduce((t, r) => r.map((v, i) => (t[i] || 0) + v), []), bs = perAll().filter(r => r.kind === 'bsave').reduce((t, r) => t + sumc(r.rows, 3), 0);
-  const cols = [C('शाखा'), C('कृषक', 1), C('दूध लि.', 1), C('दूध रकम', 1), C('चाडपर्व', 1), C('मासिक बचत', 1), C('ऋण कट्टी', 1), C('अन्य कट्टी', 1), C('भुक्तानी', 1), C('जम्मा बाँकी ऋण', 1), C('ऋण कट्टी (ऋण अवधि)', 1), C('मासिक बचत फाइल', 1)];
-  const foot = [['जम्मा', nd(T[0]), num(T[1]), f0(T[2]), f0(T[3]), f0(T[4]), f0(T[5]), f0(T[6]), f0(T[7]), f0(T[8]), f0(T[9]), f0(T[10])]];
-  const spec = { title: 'सबै शाखाको सारांश', sub: perLabel(per), table: { cols, rows, foot } }, file = 'sabai_shakha_' + per;
+  const cols = [C('शाखा'), C('कृषक', 1), C('दूध लि.', 1), C('दूध रकम', 1), C('चाडपर्व', 1), C('मासिक बचत', 1), C('ऋण कट्टी', 1), C('अन्य कट्टी', 1), C('भुक्तानी', 1), C('ऋणी सदस्य', 1), C('बाँकी ऋण (सुरु)', 1), C('ऋण असुली', 1), C('कट्टी पछि बाँकी ऋण', 1), C('मासिक बचत (फाइल)', 1)];
+  const fm = r => [nd(r[0]), num(r[1]), f0(r[2]), f0(r[3]), f0(r[4]), f0(r[5]), f0(r[6]), f0(r[7]), nd(r[8]), f0(r[9]), f0(r[10]), f0(r[11]), f0(r[12])];
+  const rows = brs.map((b, i) => [b.name].concat(fm(raw[i]))), foot = [['जम्मा'].concat(fm(T))];
+  const spec = { title: 'सबै शाखाको सारांश', sub: 'दूध भुक्तानी: ' + perLabel(per) + (lp ? ' · ऋण: ' + perLabel(lp) : ''), table: { cols, rows, foot } }, file = 'sabai_shakha_' + per;
   return {
     title: '📊 सबै शाखाको सारांश',
-    html: '<div class="card ctl"><form onsubmit="return false">' + selIn('p', '📅 अवधि', allp.map(p => ({ v: p, label: perLabel(p) })), per) + '</form></div>' +
-      '<div class="kpis">' + kpi('भुक्तानी रकम', f0(T[7]), '', '#/perall') + kpi('जम्मा ऋण कट्टी', f0(T[5]), '', '#/perall') + kpi('जम्मा बाँकी ऋण', f0(T[8]), '', '#/perall', 'warn') + kpi('बाल बचत फाइल', f0(bs), '', '#/per?k=bsave') + '</div>' +
+    html: '<div class="card ctl"><form onsubmit="return false">' + selIn('p', '📅 दूध भुक्तानी अवधि', allp.map(p => ({ v: p, label: perLabel(p) })), per) + '</form></div>' +
+      '<div class="kpis">' + kpi('दूध भुक्तानी (रु.)', f0(T[7]), perLabel(per), '#/perall') + kpi('ऋण / बचत कट्टी', f0(T[5] + T[4]), 'ऋण ' + f0(T[5]) + ' · बचत ' + f0(T[4]), '#/perall') + kpi('बाँकी ऋण (रु.)', f0(T[11]), lp ? perLabel(lp) + ' पछि' : '', '#/perall', 'warn') + kpi('बाल बचत (फाइल)', f0(bs), '', '#/per?k=bsave') + '</div>' +
       '<div class="acts"><button class="btn blue" id="pxl">📊 Excel</button><button class="btn blue" id="ppdf">📄 PDF</button><a class="btn grey" href="#/per">📑 शाखा अनुसार हेर्ने</a></div>' +
       '<div class="report"><table class="tbl"><thead><tr>' + cols.map(c => '<th' + (c.r ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map((v, i) => '<td' + (cols[i].r ? ' class="n"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('') + '<tr class="tot">' + foot[0].map((v, i) => '<td' + (cols[i].r ? ' class="n"' : '') + '><b>' + esc(v) + '</b></td>').join('') + '</tr></tbody></table></div>' +
-      '<p class="muted">ऋण (बाँकी र कट्टी) अर्कै अवधिको फाइलबाट आएको हुन सक्छ — शाखा हिसाबमा अवधि हेर्नुहोस्।</p>',
+      '<p class="muted">ऋणको हिसाब छुट्टै अवधिको (' + esc(lp ? perLabel(lp) : '—') + ') फाइलबाट हो। कट्टी पछि बाँकी = सुरु बाँकी − (असुली − ब्याज)।</p>',
     after() { const f = document.querySelector('.ctl form'); f.elements.p.onchange = () => go('#/perall?p=' + f.elements.p.value); $('#pxl').onclick = () => exportXlsx(spec, file); $('#ppdf').onclick = () => exportPdf(spec, file); },
   };
 };
