@@ -40,8 +40,8 @@ R.memv = (id, q) => {
       months.map(n => { const ds = (m.d || []).filter(r => +String(r[0]).slice(0, 2) === n), a = ds.reduce((t, r) => t + (+r[1] || 0), 0), e = ds.reduce((t, r) => t + (+r[2] || 0), 0); return '<tr class="tap" onclick="go(\'#/memv/' + m.id + '?m=' + n + '\')"><td>' + monName(n) + '</td><td class="n">' + num(a) + '</td><td class="n">' + num(e) + '</td><td class="n"><b>' + num(a + e) + '</b></td><td class="n">' + (amt[n] ? (typeof amt[n] === 'number' ? num(amt[n]) : esc(amt[n])) : '—') + '</td></tr>'; }).join('') +
       '<tr><td><b>जम्मा</b></td><td></td><td></td><td class="n"><b>' + num(memTot(m)) + '</b></td><td></td></tr></tbody></table></div>' +
       payTable(m) +
-      '<h3>🥛 ' + monName(mo) + ' — दैनिक</h3><div class="report"><table class="tbl"><thead><tr><th>मिति</th><th class="n">बिहान</th><th class="n">साँझ</th><th class="n">जम्मा</th></tr></thead><tbody>' +
-      days.map(r => '<tr><td>' + nd(String(r[0]).replace('-', '/')) + '</td><td class="n">' + num(r[1]) + '</td><td class="n">' + num(r[2]) + '</td><td class="n"><b>' + num((+r[1] || 0) + (+r[2] || 0)) + '</b></td></tr>').join('') + '</tbody></table></div>' +
+      '<h3>🥛 ' + monName(mo) + ' — दैनिक</h3><div class="report"><table class="tbl"><thead><tr><th>मिति</th><th class="n">बिहान</th><th class="n">फ्याट</th><th class="n">SNF</th><th class="n">साँझ</th><th class="n">फ्याट</th><th class="n">SNF</th><th class="n">जम्मा</th></tr></thead><tbody>' +
+      days.map(r => { const q = v => (v == null || v === '' ? '—' : num(v)); return '<tr><td>' + nd(String(r[0]).replace('-', '/')) + '</td><td class="n">' + num(r[1]) + '</td><td class="n">' + q(r[3]) + '</td><td class="n">' + q(r[4]) + '</td><td class="n">' + num(r[2]) + '</td><td class="n">' + q(r[5]) + '</td><td class="n">' + q(r[6]) + '</td><td class="n"><b>' + num((+r[1] || 0) + (+r[2] || 0)) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
       '<p class="muted">यो डाटा Dairy co. बाट लिइएको हो (हेर्न मात्र)। अन्तिम अपडेट: ' + esc(String(m.imp || '').slice(0, 10)) + '</p>',
   };
 };
