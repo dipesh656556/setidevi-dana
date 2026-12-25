@@ -57,6 +57,7 @@ function payTable(m) {
 // owner: read the file made from Dairy co. and add / refresh the members
 function memImport(txt) {
   const j = JSON.parse(txt); if (j && j.pay && !j.farmers) return memImportPay(j);
+  if (j && j.add && !j.farmers) return memImportAdd(j);
   if (!j || !j.farmers || !j.milk) throw new Error('bad');
   const now = new Date().toISOString(); let n = 0;
   j.farmers.forEach(f => {
@@ -75,6 +76,21 @@ function memImportPay(j) {
     Object.keys(j.pay[cid]).forEach(fno => {
       const m = mine[fno]; if (!m) return; const p = j.pay[cid][fno].p; if (JSON.stringify(m.pay || {}) === JSON.stringify(p)) return;
       m.pay = p; m.u = now; m.by = me(); S.dirty['mem:' + m.id] = 1; n++;
+    });
+  });
+  persist(); return n;
+}
+
+// the daily-milk top-up file: for each member add / replace only the days in the file (other days, phone etc. stay)
+function memImportAdd(j) {
+  const now = new Date().toISOString(); let n = 0;
+  Object.keys(j.add).forEach(cid => {
+    const br = MEMBR[cid]; if (!br) return; const mine = {}; memAll().forEach(m => { if (m.br === br) mine[String(m.fno)] = m; });
+    Object.keys(j.add[cid]).forEach(fno => {
+      const m = mine[fno]; if (!m) return; const mp = {}; (m.d || []).forEach(r => { mp[r[0]] = r; }); j.add[cid][fno].d.forEach(r => { mp[r[0]] = r; });
+      const d = Object.keys(mp).sort((a, b) => MEMMON.indexOf(+a.slice(0, 2)) - MEMMON.indexOf(+b.slice(0, 2)) || (a < b ? -1 : 1)).map(k => mp[k]);
+      if (JSON.stringify(d) === JSON.stringify(m.d || [])) return;
+      m.d = d; m.u = now; m.by = me(); S.dirty['mem:' + m.id] = 1; n++;
     });
   });
   persist(); return n;
