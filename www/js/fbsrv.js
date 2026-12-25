@@ -38,6 +38,7 @@ function fbAudience(col, r) {
     case 'prods': case 'work': return ['top', 'm', u];
     case 'bitems': return ['top', 'g'];
     case 'mem': return ['top', 'm', 'b:' + r.br];
+    case 'per': return r.br === 'all' ? ['top'] : ['top', 'm', 'b:' + r.br];
     case 'bmoves': return ['top', 'm', 'b:' + r.branch].concat(r.to ? ['b:' + r.to] : []);
   }
   if (FARMKINDS.includes(col)) return ['top', 'm', 'farm'];
