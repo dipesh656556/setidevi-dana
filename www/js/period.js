@@ -11,10 +11,11 @@ const perRec0 = (kind, per, br) => perAll().find(r => r.kind === kind && r.per =
 const perRec = (kind, per, br) => {
   const pu = (S.pup || []).find(x => x.id === 'pu_' + kind + '_' + per + '_' + br && !x.del);
   if (kind === 'osave') return pu && (pu.add || []).length ? { kind, per, br, rows: pu.add } : null;
-  if (kind === 'milkpay') return dsaleOverlay(perRec0(kind, per, br), per, br);
-  const r = perRec0(kind, per, br); if (!r || !pu || !pu.ed) return r;
-  const ix = kind === 'loan' ? 5 : (kind === 'msave' || kind === 'bsave') ? 3 : -1; if (ix < 0) return r;
-  return Object.assign({}, r, { rows: r.rows.map((x, i) => { if (pu.ed[i] === undefined) return x; const y = x.slice(); y[ix] = pu.ed[i]; return y; }) });
+  let r = perRec0(kind, per, br); if (!r) return r;
+  const ix = kind === 'loan' ? 5 : (kind === 'msave' || kind === 'bsave') ? 3 : -1;
+  if (pu && pu.ed && ix >= 0) r = Object.assign({}, r, { rows: r.rows.map((x, i) => { if (pu.ed[i] === undefined) return x; const y = x.slice(); y[ix] = pu.ed[i]; return y; }) });
+  if (kind === 'milkpay') return dsaleOverlay(psubOverlay(kind, r, per, br), per, br);
+  return kind === 'loan' || kind === 'msave' ? psubOverlay(kind, r, per, br) : r;
 };
 const perName = (br, no) => { const m = memAll().find(x => x.br === br && +x.fno === +no); return m ? m.name : ''; };
 const f0 = v => (v === '' || v == null ? '' : num(Math.round(+v || 0)));
