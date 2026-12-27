@@ -25,7 +25,7 @@ function fvBuild() {
     const loan = loanP.map(p => { const rr = ((perRec('loan', p, m.br) || {}).rows || []).filter(r => +r[1] === +m.fno); return rr.length ? [p, sumc(rr, 2), sumc(rr, 3), sumc(rr, 4), sumc(rr, 5)] : null; }).filter(Boolean);
     const ms = msP.map(p => { const rr = ((perRec('msave', p, m.br) || {}).rows || []).filter(r => +r[0] === +m.fno); return rr.length ? [p, sumc(rr, 3)] : null; }).filter(Boolean);
     const mp = mpP.map(p => { const rr = ((perRec('milkpay', p, m.br) || {}).rows || []).filter(r => +r[0] === +m.fno); return rr.length ? [p, sumc(rr, 2), (rr[0] || [])[4], sumc(rr, 6), sumc(rr, 7), sumc(rr, 8), sumc(rr, 9), sumc(rr, 10), sumc(rr, 11)] : null; }).filter(Boolean);
-    const rec = { id: 'fv_' + ph, ph, br: m.br, no: m.fno, name: m.name, mon, d: (m.d || []).slice(-45), loan, ms, mp }, old = anyId('fv', rec.id);
+    const rec = { id: 'fv_' + ph, ph, br: m.br, no: m.fno, name: m.name, mon, d: (m.d || []).slice(-45), loan, ms, mp, ds: dsAll(m.br).filter(x => +x.no === +m.fno).map(x => [x.date, x.item, x.qty, x.amt, x.per || '']) }, old = anyId('fv', rec.id);
     if (old && JSON.stringify(Object.assign({}, old, { u: 0, by: 0, uid: 0, upd: 0 })) === JSON.stringify(Object.assign({}, rec, { u: 0, by: 0, uid: 0, upd: 0 }))) return;
     rec.upd = nowIso(); if (old) rec.uid = old.uid; putRec('fv', rec); n++;
   });
@@ -71,14 +71,15 @@ function memHome(head, alerts) {
 }
 R.myacct = (a, q) => {
   const f = fvMine(); if (!f) return { title: '📒 मेरो खाता', html: '<div class="card">खाता तयार भएको छैन।</div>' };
-  const t = ['milk', 'pay', 'loan', 'save'].includes(q.t) ? q.t : 'milk', tab = (k, n) => '<a class="chip' + (k === t ? ' on' : '') + '" href="#/myacct?t=' + k + '">' + n + '</a>', th = h => '<tr>' + h.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + x + '</th>').join('') + '</tr>', tr = r => '<tr>' + r.map((x, i) => '<td' + (i ? ' class="n"' : '') + '>' + x + '</td>').join('') + '</tr>';
+  const t = ['milk', 'pay', 'loan', 'save', 'dana'].includes(q.t) ? q.t : 'milk', tab = (k, n) => '<a class="chip' + (k === t ? ' on' : '') + '" href="#/myacct?t=' + k + '">' + n + '</a>', th = h => '<tr>' + h.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + x + '</th>').join('') + '</tr>', tr = r => '<tr>' + r.map((x, i) => '<td' + (i ? ' class="n"' : '') + '>' + x + '</td>').join('') + '</tr>';
   let body = '';
   if (t === 'milk') body = '<h3>📅 महिना अनुसार दूध</h3><div class="report"><table class="tbl"><thead>' + th(['महिना', 'लिटर']) + '</thead><tbody>' + f.mon.map(m => tr([monName(m[0]), num(m[1])])).join('') + '</tbody></table></div>' +
     '<h3>🥛 पछिल्लो दैनिक दूध</h3><div class="report"><table class="tbl"><thead>' + th(['मिति', 'बिहान', 'साँझ', 'फ्याट', 'SNF']) + '</thead><tbody>' + f.d.slice().reverse().map(r => tr([nd(String(r[0]).replace('-', '/')), num(r[1]), num(r[2]), r[3] == null ? '—' : num(r[3]), r[4] == null ? '—' : num(r[4])])).join('') + '</tbody></table></div>';
   if (t === 'pay') body = '<h3>💰 १५ दिने भुक्तानी</h3><div class="report"><table class="tbl"><thead>' + th(['अवधि', 'लि.', 'दूध रकम', 'चाडपर्व', 'बचत', 'ऋण कट्टी', 'अन्य', 'खुद']) + '</thead><tbody>' + f.mp.map(r => tr([perLabel(r[0]), num(r[1]), f0(r[3]), f0(r[4]), f0(r[5]), f0(r[6]), f0(r[7]), '<b>' + f0(r[8]) + '</b>'])).join('') + '</tbody></table></div>';
   if (t === 'loan') body = '<h3>🏦 ऋण विवरण</h3><div class="report"><table class="tbl"><thead>' + th(['अवधि', 'सुरु बाँकी', 'ब्याज', 'असुली', 'बाँकी']) + '</thead><tbody>' + f.loan.map(r => tr([perLabel(r[0]), f0(r[1]), f0(r[2] + r[3]), f0(r[4]), '<b>' + f0(Math.max(0, r[1] - Math.max(0, r[4] - r[2] - r[3]))) + '</b>'])).join('') + '</tbody></table></div>' + (f.loan.length ? '' : '<div class="card">तपाईंको ऋण छैन।</div>');
   if (t === 'save') body = '<h3>💰 मासिक बचत कट्टी</h3><div class="report"><table class="tbl"><thead>' + th(['अवधि', 'रकम']) + '</thead><tbody>' + f.ms.map(r => tr([perLabel(r[0]), f0(r[1])])).join('') + '</tbody></table></div><p class="muted">बचत जम्मा रकम (कुल मौज्दात) कार्यालयको FINMAN अनुसार हुन्छ।</p>';
-  return { title: '📒 मेरो खाता', html: '<div class="card"><b>' + esc(f.name) + '</b> <small>दूध नं. ' + nd(f.no) + '</small></div><div class="chips">' + tab('milk', '🥛 दूध') + tab('pay', '💰 भुक्तानी') + tab('loan', '🏦 ऋण') + tab('save', '🏧 बचत') + '</div>' + body + '<p class="muted">अन्तिम अपडेट: ' + esc(String(f.upd || '').slice(0, 10)) + '</p>' };
+  if (t === 'dana') body = '<h3>🌾 दाना / पिठो / धुतो / पिना</h3><div class="report"><table class="tbl"><thead>' + th(['मिति', 'सामान', 'रकम', 'स्थिति']) + '</thead><tbody>' + (f.ds || []).map(r => tr([nd(String(r[0]).replace(/-/g, '/')), (DSITEM[r[1]] || r[1]) + ' ' + (r[2] ? num(r[2]) : ''), f0(r[3]), r[4] ? '✔ कट्टी भयो' : '⏳ बाँकी'])).join('') + '</tbody></table></div>';
+  return { title: '📒 मेरो खाता', html: '<div class="card"><b>' + esc(f.name) + '</b> <small>दूध नं. ' + nd(f.no) + '</small></div><div class="chips">' + tab('milk', '🥛 दूध') + tab('pay', '💰 भुक्तानी') + tab('loan', '🏦 ऋण') + tab('save', '🏧 बचत') + tab('dana', '🌾 दाना') + '</div>' + body + '<p class="muted">अन्तिम अपडेट: ' + esc(String(f.upd || '').slice(0, 10)) + '</p>' };
 };
 
 /* ---------- branch manager: katti edit (overlay) ---------- */
@@ -146,6 +147,7 @@ const HELPQ = [
   ['mem', 'मैले गर्न नमिल्ने कुरा?', 'कृषकले आफ्नो हिसाब हेर्न र सन्देश पठाउन मात्र सक्छ। हिसाब सुधार्न, अरूको डाटा हेर्न वा दाना/स्टक विभाग खोल्न मिल्दैन।', 'नमिल्ने अनुमति'],
   ['br', 'भुक्तानी र कट्टी कहाँ हेर्ने?', '📑 शाखा हिसाब मा आफ्नो शाखाको दूध भुक्तानी, ऋण कट्टी, बचत कट्टी (मासिक/बाल/ऐच्छिक) र दाना धुतो कट्टी देखिन्छ। Excel / PDF बटनले प्रिन्ट गर्न मिल्छ।', 'भुक्तानी कट्टी शाखा हिसाब प्रिन्ट'],
   ['br', 'ऋण कट्टी वा मासिक बचत कसरी सुधार्ने?', '📑 शाखा हिसाब → ✏️ सुधार्ने (वा मेनुबाट कट्टी सुधार)। रकम बदल्दा जम्मा र पछि बाँकी ऋण आफैं हिसाब हुन्छ। 💾 सुरक्षित गरेपछि कार्यालयमा सिंक हुन्छ।', 'सुधार ऋण कट्टी बचत edit अपडेट'],
+  ['br', 'दाना धुतो उधारो कसरी भर्ने?', '🌾 दाना धुतो उधारो मा कृषकले सामान लिँदाकै बेला दूध नं., सामान र रकम भर्नुहोस्। दूध भुक्तानी गर्ने बेला "भुक्तानीमा कट्टी गर्ने" थिच्नुहोस् — रकम कृषकको खाताबाट कट्टी हुन्छ र शाखाको जम्मामा देखिन्छ।', 'दाना धुतो पिना पिठो उधारो कट्टी'],
   ['br', 'ऐच्छिक बचत कसरी थप्ने?', '✏️ कट्टी सुधार → 🎉 ऐच्छिक / अन्य बचत मा दूध नं. र रकम लेखेर ➕ थप्नुहोस्।', 'ऐच्छिक बचत optional'],
   ['br', 'मैले गर्न नमिल्ने कुरा?', 'शाखा प्रमुखले आफ्नै शाखाको हिसाब हेर्न/कट्टी सुधार्न मिल्छ। अर्को शाखा, दूध बिक्री, दूध भुक्तानीको रकम बदल्न, र प्रयोगकर्ता बनाउन मिल्दैन।', 'नमिल्ने अनुमति'],
   ['bod', 'BOD ले के गर्न सक्छ?', '📊 रिपोर्ट हेर्न र 📢 निर्देशन पठाउन मात्र। डाटा थप्न/सुधार्न मिल्दैन।', 'बोर्ड bod निर्देशन रिपोर्ट'],
@@ -161,4 +163,43 @@ R.help = (a, q) => {
   return { title: '🤖 सहायक', html: '<div class="card"><b>नमस्ते! म SMPC सहायक हुँ।</b><p class="help">आफ्नो प्रश्न लेख्नुहोस् वा तलको सूचीबाट छान्नुहोस्। यो इन्टरनेट बिना पनि चल्छ।</p>' + (HELPNO[role] ? '<div class="alert orange">ℹ️ ' + esc(HELPNO[role]) + '</div>' : '') + '<form id="hf" onsubmit="return false">' + txtIn('s', '🔎 प्रश्न / शब्द', q.s || '') + '</form></div>' +
     (l.length ? l.map(x => '<details class="card"><summary><b>' + esc(x[1]) + '</b></summary><p>' + esc(x[2]) + '</p></details>').join('') : '<div class="card">यो प्रश्नको उत्तर भेटिएन। 🙋 माग / अनुरोध बाट कार्यालयलाई सोध्नुहोस्।</div><a class="btn green" href="#/msgnew">🙋 कार्यालयलाई सोध्ने</a>'),
     after() { const f = $('#hf'); f.elements.s.onchange = () => go('#/help?s=' + encodeURIComponent(f.elements.s.value)); } };
+};
+
+/* ---------- दाना / पिठो / धुतो / पिना उधारो (branch manager types what each farmer took; deducted from the milk payment) ---------- */
+const DSITEM = { dana: 'दाना', pitho: 'पिठो', dhuto: 'धुतो', pina: 'पिना' };
+const dsAll = br => (S.dsale || []).filter(x => !x.del && (!br || x.br === br));
+// the amounts settled against this period are added to "अन्य कट्टी" and taken off the net payment (first row of that farmer)
+function dsaleOverlay(r, per, br) {
+  if (!r) return r; const by = {}; dsAll(br).filter(x => x.per === per).forEach(x => { by[+x.no] = (by[+x.no] || 0) + (+x.amt || 0); });
+  if (!Object.keys(by).length) return r; const seen = {};
+  return Object.assign({}, r, { rows: r.rows.map(x => { const no = +x[0]; if (!by[no] || seen[no]) return x; seen[no] = 1; const y = x.slice(); y[10] = (+y[10] || 0) + by[no]; y[11] = (+y[11] || 0) - by[no]; return y; }) });
+}
+R.dsale = (a, q) => {
+  const mine = myBranch(), brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), br = mine || q.b || (brs[0] || {}).id || '';
+  const l = dsAll(br).sort((x, y) => String(y.date).localeCompare(String(x.date)) || String(y.u).localeCompare(String(x.u))), open = l.filter(x => !x.per), pers = perPeriods('milkpay', br);
+  const byNo = {}; open.forEach(x => { byNo[x.no] = (byNo[x.no] || 0) + (+x.amt || 0); });
+  const sel = pers.includes(q.p) ? q.p : pers[0], inPer = l.filter(x => x.per === sel);
+  const itemTot = {}; inPer.forEach(x => { itemTot[x.item] = (itemTot[x.item] || 0) + (+x.amt || 0); });
+  const spec = { title: 'दाना धुतो कट्टी — ' + brName(br), sub: sel ? perLabel(sel) : 'बाँकी', table: { cols: [{ h: 'दूध नं' }, { h: 'कृषक' }, { h: 'सामान' }, { h: 'मात्रा', r: 1 }, { h: 'रकम', r: 1 }, { h: 'मिति' }], rows: (sel ? inPer : open).map(x => [nd(x.no), perName(br, x.no), DSITEM[x.item] || x.item, num(x.qty), f0(x.amt), nd(String(x.date).replace(/-/g, '/'))]), foot: [['जम्मा', '', '', '', f0((sel ? inPer : open).reduce((t, x) => t + (+x.amt || 0), 0)), '']] } };
+  return {
+    title: '🌾 दाना धुतो उधारो',
+    html: '<div class="card ctl"><form onsubmit="return false">' + (mine ? '' : selIn('b', '🏪 शाखा', brs.map(b => ({ v: b.id, label: b.name })), br)) + '</form></div>' +
+      '<div class="card"><b>➕ कृषकलाई दिएको सामान</b><p class="help">दाना/पिठो/धुतो/पिना कृषकले लिँदाकै बेला भर्नुहोस्। दूध भुक्तानी गर्दा यो रकम कृषकको खाताबाट कट्टी हुन्छ र शाखाको जम्मामा देखिन्छ।</p><form id="df" onsubmit="return false">' +
+      '<div class="row2">' + numIn('no', '🥛 दूध नं.', '') + selIn('item', 'सामान', Object.entries(DSITEM).map(([v, label]) => ({ v, label })), 'dana') + '</div><div class="row2">' + numIn('qty', 'मात्रा (बोरा)', '') + numIn('amt', 'रकम (रु.)', '') + '</div><p class="help" id="dn"></p><button class="btn big green" id="add">➕ थप्ने</button></form></div>' +
+      '<div class="kpis">' + kpi('कट्टी बाँकी (रु.)', f0(open.reduce((t, x) => t + (+x.amt || 0), 0)), nd(Object.keys(byNo).length) + ' कृषक', '#/dsale?b=' + br) + kpi('यो अवधिमा कट्टी', f0(inPer.reduce((t, x) => t + (+x.amt || 0), 0)), sel ? perLabel(sel) : '—', '#/dsale?b=' + br) + '</div>' +
+      (open.length && pers.length ? '<div class="card"><b>✔ भुक्तानीमा कट्टी गर्ने</b><form id="sf" onsubmit="return false">' + selIn('p', '📅 दूध भुक्तानी अवधि', pers.map(p => ({ v: p, label: perLabel(p) })), sel) + '<button class="btn big blue" id="settle">यी ' + nd(open.length) + ' उधारो यो भुक्तानीमा कट्टी गर्ने</button></form></div>' : '') +
+      '<div class="acts"><button class="btn blue" id="pxl">📊 Excel</button><button class="btn blue" id="ppdf">📄 PDF</button></div>' +
+      (Object.keys(itemTot).length ? '<div class="card">' + Object.entries(itemTot).map(([k, v]) => '<div class="kv"><span>' + (DSITEM[k] || k) + '</span><b>' + f0(v) + '</b></div>').join('') + '</div>' : '') +
+      '<div class="report"><table class="tbl"><thead><tr><th>मिति</th><th>दूध नं</th><th>कृषक</th><th>सामान</th><th class="n">रकम</th><th>स्थिति</th><th></th></tr></thead><tbody>' +
+      l.slice(0, 300).map(x => '<tr><td>' + nd(String(x.date).replace(/-/g, '/')) + '</td><td>' + nd(x.no) + '</td><td>' + esc(perName(br, x.no)) + '</td><td>' + (DSITEM[x.item] || '') + ' ' + (x.qty ? num(x.qty) : '') + '</td><td class="n">' + f0(x.amt) + '</td><td>' + (x.per ? '✔ ' + esc(perLabel(x.per)) : '⏳ बाँकी') + '</td><td>' + (x.per ? '' : '<button class="btn grey dl" data-id="' + x.id + '">✖</button>') + '</td></tr>').join('') + '</tbody></table></div>',
+    after() {
+      const f0f = document.querySelector('.ctl form'); if (f0f.elements.b) f0f.elements.b.onchange = () => go('#/dsale?b=' + f0f.elements.b.value);
+      const nf = $('#df'); nf.elements.no.oninput = () => { $('#dn').textContent = perName(br, toNum(nf.elements.no.value)) || ''; };
+      $('#add').onclick = () => { const v = vals(nf), no = toNum(v.no), amt = toNum(v.amt); if (!no || !amt) { toast('दूध नं. र रकम लेख्नुहोस्'); return; } if (!perName(br, no)) { if (!confirm('यो शाखामा दूध नं. ' + no + ' को सदस्य भेटिएन। तैपनि थप्ने?')) return; }
+        putRec('dsale', { id: 'ds_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), br, branch: br, no, item: v.item, qty: toNum(v.qty) || 0, amt, date: BS.today(), per: '' }); persist(); cloudSync(); render(); };
+      document.querySelectorAll('.dl').forEach(b => b.onclick = () => { if (!confirm('यो उधारो हटाउने?')) return; const x = anyId('dsale', b.dataset.id); x.del = true; putRec('dsale', x); persist(); cloudSync(); render(); });
+      const st = $('#settle'); if (st) st.onclick = () => { const p = vals($('#sf')).p; if (!confirm(perLabel(p) + ' को भुक्तानीमा ' + open.length + ' उधारो (रु. ' + f0(open.reduce((t, x) => t + (+x.amt || 0), 0)) + ') कट्टी गर्ने?')) return; open.forEach(x => { x.per = p; putRec('dsale', x); }); persist(); cloudSync(); toast('✔ कट्टी भयो — शाखा हिसाबमा "अन्य कट्टी" मा देखिन्छ'); go('#/dsale?b=' + br + '&p=' + p); };
+      $('#pxl').onclick = () => exportXlsx(spec, 'dana_dhuto_katti_' + br); $('#ppdf').onclick = () => exportPdf(spec, 'dana_dhuto_katti_' + br);
+    },
+  };
 };
