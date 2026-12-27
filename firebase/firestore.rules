@@ -69,10 +69,10 @@ service cloud.firestore {
       }
       function kindOk(k) {
         return k == 'audits' ? resource == null
-          : lvl() <= 2 ? true
+          : lvl() <= 2 ? ((k == 'bitems' || k == 'bmoves') ? ph() == '9860656556' : true)
           : (role() == 'mem' || role() == 'bod') ? (k in ['msgs', 'acks', 'comments'] && ownOnly())
           : role() == 'drv' ? (vehK(k) || (k in ['msgs', 'acks', 'comments'] && ownOnly()))
-          : (role() == 'br' || role() == 'farm') ? ((role() == 'farm' && farmK(k)) || (k == 'bmoves' && brMove()) || (role() == 'br' && (k == 'pup' || k == 'dsale' || k == 'psub') && ownOnly() && dept() != '' && nd().br == dept()) || (k in ['msgs', 'acks', 'comments'] && ownOnly()))
+          : (role() == 'br' || role() == 'farm') ? ((role() == 'farm' && farmK(k)) || (k == 'bmoves' && brMove()) || (role() == 'br' && (k == 'pup' || k == 'dsale' || k == 'psub' || k == 'nreq') && ownOnly() && dept() != '' && nd().br == dept()) || (k in ['msgs', 'acks', 'comments'] && ownOnly()))
           : lvl() == 3 ? l3Ok(k)
           : l4Ok(k);
       }

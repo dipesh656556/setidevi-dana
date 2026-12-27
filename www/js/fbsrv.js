@@ -38,13 +38,14 @@ function fbAudience(col, r) {
     case 'prods': case 'work': return ['top', 'm', u];
     case 'bitems': return ['top', 'g'];
     case 'mem': return ['top', 'm', 'b:' + r.br];
+    case 'nreq': return ['top', 'm', 'b:' + r.br];
     case 'psub': return ['top', 'm', 'b:' + r.br];
     case 'dsale': return ['top', 'm', 'b:' + r.br];
     case 'fv': return ['top', 'u:' + (r.ph || '')];
     case 'bodr': return ['top', 'r:bod'];
     case 'pup': return ['top', 'm', 'b:' + r.br];
     case 'per': return r.br === 'all' ? ['top'] : ['top', 'm', 'b:' + r.br];
-    case 'bmoves': return ['top', 'm', 'b:' + r.branch].concat(r.to ? ['b:' + r.to] : []);
+    case 'bmoves': return ['top', 'm', 'farm', 'b:' + r.branch].concat(r.to ? ['b:' + r.to] : []);
   }
   if (FARMKINDS.includes(col)) return ['top', 'm', 'farm'];
   if (VEHKINDS.includes(col) || col === 'vehs') return ['top', 'm', 'drv'];

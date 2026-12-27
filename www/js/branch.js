@@ -20,7 +20,7 @@ const brOpts = () => branches().map(b => ({ v: b.id, label: b.name }));
 ACC.binv = 3; ACC.bmove = 3; ACC.bitems = 2;
 
 R.binv = (a, q) => {
-  const mine = myBranch(), br = mine || q.b || 'main', st = bstock(br), cat = q.c || '';
+  const own = myBranch(), mine = isFarm() ? '' : own, br = mine || q.b || 'main', st = bstock(br), cat = q.c || '', canEd = isSuper() || (!!own && br === own);
   const its = bitems().filter(i => !cat || i.cat === cat);
   const mv = live('bmoves').filter(m => m.branch === br || m.to === br).sort(byDate).reverse().slice(0, 40);
   const sign = m => m.kind === 'count' ? '= ' : m.kind === 'transfer' && m.to === br ? '+' : (BMK[m.kind] || BMK.in).s > 0 ? '+' : '−';
@@ -28,9 +28,9 @@ R.binv = (a, q) => {
     title: '🪑 ' + esc(brName(br)) + ' को सामान',
     html: (mine ? '' : '<div class="card ctl">' + selIn('b', '🏪 शाखा', brOpts(), br) + '</div>') +
       '<div class="chips">' + [['', 'सबै']].concat(Object.entries(BCAT)).map(([k, n]) => '<a class="chip ' + (cat === k ? 'on' : '') + '" href="#/binv?b=' + br + (k ? '&c=' + k : '') + '">' + n + '</a>').join('') + '</div>' +
-      '<div class="row2"><a class="btn big green" href="#/bmove/new?b=' + br + '">➕ आएको / प्रयोग / बिग्रेको</a><a class="btn big blue" href="#/bmove/new?b=' + br + '&k=count">🔢 गन्ती मिलाउने</a></div>' +
+      (canEd ? '<div class="row2"><a class="btn big green" href="#/bmove/new?b=' + br + '">➕ आएको / प्रयोग / बिग्रेको</a><a class="btn big blue" href="#/bmove/new?b=' + br + '&k=count">🔢 गन्ती मिलाउने</a></div>' : '<div class="alert orange">👁️ यो शाखाको सामान हेर्न मात्र मिल्छ (सुधार्न सुपर एडमिन वा त्यही शाखाको प्रमुखले मात्र सक्छ)।</div>') +
       '<div class="report"><table class="tbl"><thead><tr><th>सामान</th><th>किसिम</th><th class="n">अहिले छ</th></tr></thead><tbody>' +
-      its.map(i => '<tr class="tap" onclick="go(\'#/bmove/new?b=' + br + '&i=' + i.id + '\')"><td>' + esc(bitemName(i.id)) + '</td><td><small>' + (BCAT[i.cat] || '') + '</small></td><td class="n"><b class="' + ((st[i.id] || 0) < 0 ? 'neg' : '') + '">' + num(st[i.id] || 0) + '</b> ' + esc(i.unit) + '</td></tr>').join('') + '</tbody></table></div>' +
+      its.map(i => '<tr class="' + (canEd ? 'tap' : '') + '"' + (canEd ? ' onclick="go(\'#/bmove/new?b=' + br + '&i=' + i.id + '\')"' : '') + '><td>' + esc(bitemName(i.id)) + '</td><td><small>' + (BCAT[i.cat] || '') + '</small></td><td class="n"><b class="' + ((st[i.id] || 0) < 0 ? 'neg' : '') + '">' + num(st[i.id] || 0) + '</b> ' + esc(i.unit) + '</td></tr>').join('') + '</tbody></table></div>' +
       '<h3>🕘 पछिल्लो आम्दानी / खर्च</h3>' + (mv.map(m => listRow('#/bmove/' + m.id, (BMK[m.kind] || BMK.in).ic, '<b>' + esc(bitemName(m.item)) + '</b><small>' + bsLabel(m.date) + ' · ' + (BMK[m.kind] || BMK.in).name + (m.kind === 'transfer' ? ' (' + esc(brName(m.branch)) + ' → ' + esc(brName(m.to)) + ')' : '') + (m.note ? ' · ' + esc(m.note) : '') + ' · ✍️ ' + esc(m.by || '') + '</small>', sign(m) + num(m.qty) + ' <small>' + esc(bUnit(m.item)) + '</small>')).join('') || '<div class="empty">अभिलेख छैन</div>') +
       '<a class="btn grey" href="#/msgnew">🙋 सामान माग्ने / अनुरोध पठाउने</a>' + (lvl() <= 3 && !mine ? '<div class="row2"><a class="btn grey" href="#/rep/binv">📊 सबै शाखाको तालिका</a>' + (lvl() <= 2 ? '<a class="btn grey" href="#/bitems">⚙️ सामानको सूची मिलाउने</a>' : '') + '</div>' : ''),
     after() { const s = $('select[name=b]'); if (s) s.onchange = () => go('#/binv?b=' + s.value + (cat ? '&c=' + cat : '')); },
@@ -41,7 +41,7 @@ R.bmove = (id, q) => {
   if (id && id !== 'new' && !old) return { title: 'सामान', html: '<div class="empty">भेटिएन</div>' };
   if (old && mine && old.branch !== mine && old.to !== mine) return { title: 'सामान', html: '<div class="empty">अर्को शाखाको अभिलेख</div>' };
   const m = old || { date: BS.today(), branch: mine || q.b || 'main', item: q.i || '', kind: q.k || 'in', qty: '', to: '', note: '' };
-  const can = !old || (lvl() <= 3 && !isBr()) || isMine(old);
+  const can = isSuper() || (!!mine && (!old || isMine(old)));
   return {
     title: old ? '🪑 सामानको अभिलेख' : '🪑 सामान आम्दानी / खर्च',
     html: '<form id="f" class="card" onsubmit="return false">' + dateField('date', m.date, '📅 मिति') + (mine ? '<div class="kv"><span>🏪 शाखा</span><b>' + esc(brName(mine)) + '</b></div>' : selIn('branch', '🏪 शाखा', brOpts(), m.branch)) +

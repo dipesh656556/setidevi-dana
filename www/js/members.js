@@ -36,6 +36,7 @@ R.memv = (id, q) => {
   return {
     title: '👨‍🌾 ' + esc(m.name),
     html: '<div class="card"><b>' + esc(m.name) + '</b><br><small>सदस्य नं. ' + esc(m.fno) + (m.mno ? ' · शेयर नं. ' + esc(m.mno) : '') + ' · ' + esc(brName(m.br)) + (m.phone ? ' · ☎ ' + esc(m.phone) : '') + '</small></div>' +
+      (isBr() ? '<a class="btn grey" href="#/nreq?m=' + m.id + '">✏️ नाम सच्याउन अनुरोध</a>' : '') +
       '<h3>📅 महिना अनुसार</h3><div class="report"><table class="tbl"><thead><tr><th>महिना</th><th class="n">बिहान</th><th class="n">साँझ</th><th class="n">जम्मा लि.</th><th class="n">रकम</th></tr></thead><tbody>' +
       months.map(n => { const ds = (m.d || []).filter(r => +String(r[0]).slice(0, 2) === n), a = ds.reduce((t, r) => t + (+r[1] || 0), 0), e = ds.reduce((t, r) => t + (+r[2] || 0), 0); return '<tr class="tap" onclick="go(\'#/memv/' + m.id + '?m=' + n + '\')"><td>' + monName(n) + '</td><td class="n">' + num(a) + '</td><td class="n">' + num(e) + '</td><td class="n"><b>' + num(a + e) + '</b></td><td class="n">' + (amt[n] ? (typeof amt[n] === 'number' ? num(amt[n]) : esc(amt[n])) : '—') + '</td></tr>'; }).join('') +
       '<tr><td><b>जम्मा</b></td><td></td><td></td><td class="n"><b>' + num(memTot(m)) + '</b></td><td></td></tr></tbody></table></div>' +

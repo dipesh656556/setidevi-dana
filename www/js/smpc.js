@@ -237,7 +237,7 @@ R.psub = (a, q) => {
   const loanBy = {}; (lr ? lr.rows : []).forEach(r => { const no = +r[1]; (loanBy[no] = loanBy[no] || { bal: 0, cap: 0 }); loanBy[no].bal += (+r[2] || 0); loanBy[no].cap += (+r[2] || 0) + (+r[3] || 0) + (+r[4] || 0); });
   const msBy = {}; (mr ? mr.rows : []).forEach(r => { msBy[+r[0]] = (msBy[+r[0]] || 0) + (+r[3] || 0); });
   const list = Object.values(fam).sort((x, y) => x.no - y.no).map(f => { const n = memAll().filter(m => m.br === br && +m.fno === f.no).length || (mr ? mr.rows.filter(r => +r[0] === f.no).length : 0) || 1, ln = loanBy[f.no] || { bal: 0, cap: 0 }, ds = dsBy[f.no] || 0, dc = done ? (setBy[f.no] || 0) : 0;
-    const sv = done && done.ms && done.ms[f.no] !== undefined ? done.ms[f.no] : msBy[f.no] !== undefined ? msBy[f.no] : 100 * n, kt = done && done.ln && done.ln[f.no] !== undefined ? done.ln[f.no] : loanSugg(f.pay, sv, f.other + dc, ln.cap);
+    const sv = done && done.ms && done.ms[f.no] !== undefined ? done.ms[f.no] : msBy[f.no] !== undefined ? msBy[f.no] : 100 * n, kt = done && done.ln && done.ln[f.no] !== undefined ? done.ln[f.no] : loanSugg(f.pay, sv, f.other, ln.cap);
     return Object.assign(f, { n, ds, dc, bal: ln.bal, cap: ln.cap, sv, kt }); });
   const bs = bp ? perAll().find(r => r.kind === 'bsave' && r.per === bp && r.br === br) : null, bpu = bp ? (puOf('bsave', bp, br) || { id: 'pu_bsave_' + bp + '_' + br, kind: 'bsave', per: bp, br, branch: br, ed: {}, add: [] }) : null;
   const osv = puOf('osave', per, br) || { id: 'pu_osave_' + per + '_' + br, kind: 'osave', per, br, branch: br, ed: {}, add: [] };
@@ -258,25 +258,44 @@ R.psub = (a, q) => {
     after() {
       const f = document.querySelector('.ctl form'), go2 = () => go('#/psub?b=' + (f.elements.b ? f.elements.b.value : br) + '&p=' + f.elements.p.value + (f.elements.l ? '&l=' + f.elements.l.value : '') + (f.elements.s ? '&s=' + f.elements.s.value : ''));
       Array.from(f.elements).forEach(e => { if (e.name) e.onchange = go2; });
+      const dcOf = (x, i) => Math.max(0, Math.min(g(i, 'dc'), x.ds, x.pay - x.other - g(i, 'sv') - g(i, 'kt')));   // dana udharo comes last: only what is left after saving and loan
       const g = (i, k) => { const el = document.querySelector('[data-i="' + i + '"][data-f="' + k + '"]'); return el ? +toNum(el.value) || 0 : 0; };
-      const calc = () => { let tp = 0, ts = 0, tk = 0, td = 0, tdc = 0, trm = 0, tn = 0; list.forEach((x, i) => { const sv = g(i, 'sv'), kt = g(i, 'kt'), dc = Math.min(g(i, 'dc'), x.ds), net = x.pay - x.other - dc - sv - kt, c = document.querySelector('[data-net="' + i + '"]'); c.textContent = f0(net); c.style.color = net < 0 ? '#c0392b' : ''; document.querySelector('[data-rm="' + i + '"]').textContent = x.ds ? f0(x.ds - dc) : '—'; tp += x.pay; ts += sv; tk += kt; td += x.ds; tdc += dc; trm += x.ds - dc; tn += net; });
+      const calc = () => { let tp = 0, ts = 0, tk = 0, td = 0, tdc = 0, trm = 0, tn = 0; list.forEach((x, i) => { const sv = g(i, 'sv'), kt = g(i, 'kt'), dc = dcOf(x, i), net = x.pay - x.other - dc - sv - kt, c = document.querySelector('[data-net="' + i + '"]'); c.textContent = f0(net); c.style.color = net < 0 ? '#c0392b' : ''; document.querySelector('[data-rm="' + i + '"]').textContent = x.ds ? f0(x.ds - dc) : '—'; tp += x.pay; ts += sv; tk += kt; td += x.ds; tdc += dc; trm += x.ds - dc; tn += net; });
         $('#tdc').textContent = f0(tdc); $('#trm').textContent = f0(trm);
         $('#tp').textContent = f0(tp); $('#ts').textContent = f0(ts); $('#tk').textContent = f0(tk); $('#td').textContent = f0(td); $('#tn').textContent = f0(tn);
         if (bs) { let t = 0; bs.rows.forEach((r, i) => { t += +toNum(document.querySelector('[data-b="' + i + '"]').value) || 0; }); $('#tb').textContent = f0(t); } };
       calc(); document.querySelectorAll('[data-i],[data-b]').forEach(el => el.oninput = calc);
-      $('#rs').onclick = () => { list.forEach((x, i) => { document.querySelector('[data-i="' + i + '"][data-f="kt"]').value = loanSugg(x.pay, g(i, 'sv'), x.other + Math.min(g(i, 'dc'), x.ds), x.cap); }); calc(); };
-      $('#alld').onclick = () => { list.forEach((x, i) => { const el = document.querySelector('[data-i="' + i + '"][data-f="dc"]'); if (el) el.value = x.ds; }); calc(); };
+      $('#rs').onclick = () => { list.forEach((x, i) => { document.querySelector('[data-i="' + i + '"][data-f="kt"]').value = loanSugg(x.pay, g(i, 'sv'), x.other, x.cap); }); calc(); };
+      $('#alld').onclick = () => { list.forEach((x, i) => { const el = document.querySelector('[data-i="' + i + '"][data-f="dc"]'); if (el) el.value = Math.max(0, Math.min(x.ds, x.pay - x.other - g(i, 'sv') - g(i, 'kt'))); }); calc(); };
       $('#oad').onclick = () => { const v = vals($('#of')), no = toNum(v.ono), amt = toNum(v.oamt); if (!no || !amt) { toast('दूध नं. र रकम लेख्नुहोस्'); return; } osv.add = (osv.add || []).concat([[no, perName(br, no), amt]]); putRec('pup', osv); persist(); render(); };
       document.querySelectorAll('.orm').forEach(b => b.onclick = () => { osv.add.splice(+b.dataset.i, 1); putRec('pup', osv); persist(); render(); });
       $('#sub').onclick = () => {
-        const neg = list.filter((x, i) => x.pay - x.other - Math.min(g(i, 'dc'), x.ds) - g(i, 'sv') - g(i, 'kt') < 0).length;
+        const neg = list.filter((x, i) => x.pay - x.other - dcOf(x, i) - g(i, 'sv') - g(i, 'kt') < 0).length;
         if (!confirm((neg ? '⚠️ ' + neg + ' कृषकको खुद रकम ऋणात्मक छ।\n' : '') + 'मासिक बचत, ऋण कट्टी र बाल बचत एकैपटक पेश गर्ने? किसानले भनेजति दाना कट्टी हुन्छ, बाँकी उधारो अर्को भुक्तानीका लागि रहन्छ।')) return;
         const ms = {}, ln = {}; list.forEach((x, i) => { ms[x.no] = g(i, 'sv'); ln[x.no] = g(i, 'kt'); });
         if (bs) { bpu.ed = {}; bs.rows.forEach((r, i) => { const v = +toNum(document.querySelector('[data-b="' + i + '"]').value) || 0; if (v !== (+r[3] || 0)) bpu.ed[i] = v; }); putRec('pup', bpu); }
         openDs.forEach(x => { if (x.per === per) { x.per = ''; putRec('dsale', x); } });
-        list.forEach((f, i) => { let d = Math.min(g(i, 'dc'), f.ds); if (!d) return; openDs.filter(x => !x.per && +x.no === f.no).sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(x => { if (d <= 0) return; const t = Math.min(+x.amt || 0, d); d -= t; if (t >= (+x.amt || 0)) { x.per = per; putRec('dsale', x); } else { const c = Object.assign({}, x, { id: 'ds_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), amt: t, per }); x.amt = (+x.amt || 0) - t; putRec('dsale', x); putRec('dsale', c); } }); });
+        list.forEach((f, i) => { let d = dcOf(f, i); if (!d) return; openDs.filter(x => !x.per && +x.no === f.no).sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(x => { if (d <= 0) return; const t = Math.min(+x.amt || 0, d); d -= t; if (t >= (+x.amt || 0)) { x.per = per; putRec('dsale', x); } else { const c = Object.assign({}, x, { id: 'ds_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), amt: t, per }); x.amt = (+x.amt || 0) - t; putRec('dsale', x); putRec('dsale', c); } }); });
         putRec('psub', { id: 'ps_' + per + '_' + br, br, branch: br, per, lper: lp || '', bper: bp || '', at: nowIso(), ms, ln, st: 'submitted' }); persist(); cloudSync(); toast('✔ पेश भयो — कार्यालयमा सिंक हुन्छ'); render();
       };
     },
   };
 };
+
+/* ---------- one super admin edits branch stock; others only look ---------- */
+const isSuper = () => cloud().phone === FB_OWNER;
+
+/* ---------- farmer name change: branch asks, admin approves ---------- */
+R.nreq = (a, q) => {
+  const l = (S.nreq || []).filter(x => !x.del).sort((x, y) => String(y.u).localeCompare(String(x.u))), top = lvl() <= 2;
+  if (q.m) { const m = byId('mem', q.m); if (!m) return { title: '✏️ नाम सच्याउने', html: '<div class="card">सदस्य भेटिएन।</div>' };
+    return { title: '✏️ नाम सच्याउन अनुरोध', html: '<div class="card"><b>' + esc(m.name) + '</b><br><small>दूध नं. ' + nd(m.fno) + ' · ' + esc(brName(m.br)) + '</small></div><form id="f" class="card" onsubmit="return false">' + txtIn('nw', 'सही नाम', m.name) + txtIn('why', 'कारण (वैकल्पिक)', '') + '<button class="btn big green" id="go1">📨 एडमिनलाई पठाउने</button></form><p class="help">एडमिनले स्वीकृत गरेपछि मात्र नाम बदलिन्छ।</p>',
+      after() { $('#go1').onclick = () => { const v = vals($('#f')), nw = v.nw.trim(); if (!nw || nw === m.name) { toast('नयाँ नाम लेख्नुहोस्'); return; } putRec('nreq', { id: 'nr_' + Date.now().toString(36), br: m.br, branch: m.br, mid: m.id, no: m.fno, old: m.name, nw, why: v.why.trim(), st: 'pending' }); persist(); cloudSync(); toast('✔ अनुरोध पठाइयो'); go('#/nreq'); }; } }; }
+  const rows = (top ? l : l.filter(x => !myBranch() || x.br === myBranch()));
+  return { title: '✏️ नाम सच्याउने अनुरोध', html: (rows.length ? rows.map(x => '<div class="card"><b>' + esc(x.old) + ' → ' + esc(x.nw) + '</b><br><small>' + esc(brName(x.br)) + ' · दूध नं. ' + nd(x.no) + (x.why ? ' · ' + esc(x.why) : '') + ' · ✍️ ' + esc(x.by || '') + '</small><br>' + (x.st === 'pending' ? (top ? '<button class="btn green ok" data-id="' + x.id + '">✔ स्वीकृत</button> <button class="btn grey no" data-id="' + x.id + '">✖ अस्वीकार</button>' : '⏳ स्वीकृति बाँकी') : x.st === 'approved' ? '✔ स्वीकृत भयो' : '✖ अस्वीकार भयो') + '</div>').join('') : '<div class="card">कुनै अनुरोध छैन।</div>') + (myBranch() ? '<a class="btn grey" href="#/mem">👨‍🌾 सदस्य सूची (नाम खोजेर सच्याउन)</a>' : ''),
+    after() {
+      document.querySelectorAll('.ok').forEach(b => b.onclick = () => { const x = anyId('nreq', b.dataset.id), m = anyId('mem', x.mid); if (m) { m.name = x.nw; putRec('mem', m); } x.st = 'approved'; putRec('nreq', x); persist(); cloudSync(); render(); });
+      document.querySelectorAll('.no').forEach(b => b.onclick = () => { const x = anyId('nreq', b.dataset.id); x.st = 'rejected'; putRec('nreq', x); persist(); cloudSync(); render(); });
+    } };
+};
+ACC.nreq = 4;
