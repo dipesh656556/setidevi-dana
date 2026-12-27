@@ -43,6 +43,7 @@ function fbAudience(col, r) {
     case 'dsale': return ['top', 'm', 'b:' + r.br];
     case 'fv': return ['top', 'u:' + (r.ph || '')];
     case 'bodr': return ['top', 'r:bod'];
+    case 'mchk': return ['top'];
     case 'pup': return ['top', 'm', 'b:' + r.br];
     case 'per': return r.br === 'all' ? ['top'] : ['top', 'm', 'b:' + r.br];
     case 'bmoves': return ['top', 'm', 'farm', 'b:' + r.branch].concat(r.to ? ['b:' + r.to] : []);

@@ -58,6 +58,7 @@ function payTable(m) {
 // owner: read the file made from Dairy co. and add / refresh the members
 function memImport(txt) {
   const j = JSON.parse(txt); if (Array.isArray(j) && j[0] && j[0].kind) return perImport(j); if (j && j.sales && !j.farmers) return msalImport(j); if (j && j.pay && !j.farmers) return memImportPay(j);
+  if (j && j.mchk) return mchkImport(j.mchk);
   if (j && j.add && !j.farmers) return memImportAdd(j);
   if (!j || !j.farmers || !j.milk) throw new Error('bad');
   const now = new Date().toISOString(); let n = 0;

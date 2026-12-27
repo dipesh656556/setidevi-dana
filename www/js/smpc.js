@@ -299,3 +299,37 @@ R.nreq = (a, q) => {
     } };
 };
 ACC.nreq = 4;
+
+/* ---------- दूध प्रविष्टि जाँच (super admin only): which branch/day/session is missing, and odd milk / fat ---------- */
+const MCHK_BR = ['देउराली', 'थिङगाउ', 'चिसापानी', 'कार्कीपाटि', 'देबिटार', 'छागे', 'पदाली'];
+function mchkImport(m) {
+  putRec('mchk', { id: 'mchk1', at: m.at, days: m.days }); persist(); return 1;
+}
+function mchkAnalyse(days) {
+  const ds = Object.keys(days).sort(), miss = [], odd = [];
+  ds.forEach((d, di) => MCHK_BR.forEach((b, bi) => {
+    const x = days[d][bi], pv = di ? days[ds[di - 1]][bi] : null, lab = d.slice(5).replace('08-', 'मं ').replace('09-', 'पौ ');
+    [['बिहान', 0, 2, 4], ['साँझ', 1, 3, 5]].forEach(([sn, qi, fi, si]) => {
+      const q = x ? +x[qi] || 0 : 0, f = x ? +x[fi] || 0 : 0;
+      if (!q) { miss.push({ d, lab, b, sn }); return; }
+      if (f && f < 2) odd.push({ d, lab, b, sn, t: 'FAT ' + f + ' (२ भन्दा कम)' });
+      const p = pv ? +pv[qi] || 0 : 0, pf = pv ? +pv[fi] || 0 : 0;   // first day / previous session absent → skipped
+      if (di && p && Math.abs(q - p) / p > 0.5) odd.push({ d, lab, b, sn, t: 'दूध ' + p + ' → ' + q });
+      if (di && pf && f && f < pf - 1) odd.push({ d, lab, b, sn, t: 'FAT ' + pf + ' → ' + f });
+    });
+  }));
+  return { ds, miss, odd };
+}
+R.mchk = () => {
+  if (!isSuper()) return { title: '🔎 दूध प्रविष्टि जाँच', html: '<div class="alert orange">यो रिपोर्ट सुपर एडमिनले मात्र हेर्न सक्छ।</div>' };
+  const r = live('mchk')[0]; if (!r) return { title: '🔎 दूध प्रविष्टि जाँच', html: '<div class="card">अहिले डाटा छैन। कार्यालयले तयार पारेको फाइल ☁️ अनलाइन पेजको import बाट हाल्नुहोस्।</div>' };
+  const a = mchkAnalyse(r.days), cell = (b, d) => { const x = r.days[d][MCHK_BR.indexOf(b)], c = (v) => v ? '<span style="color:#1b7f3b">✔</span>' : '<b style="color:#c62828">✘</b>'; return '<td style="text-align:center;white-space:nowrap">' + c(x && +x[0]) + c(x && +x[1]) + '</td>'; };
+  const lab = d => d.slice(5).replace('08-', 'मं ').replace('09-', 'पौ ');
+  return { title: '🔎 दूध प्रविष्टि जाँच', html: '<div class="card"><b>Dairy co. बाट: ' + esc(nd(r.at.replace(/-/g, '/'))) + ' सम्मको १५ दिन</b><br><small>कोठामा पहिलो चिन्ह = बिहान, दोस्रो = साँझ। ✘ = भरिएको छैन।</small></div>' +
+    '<div class="report"><table class="tbl"><thead><tr><th>शाखा</th>' + a.ds.map(d => '<th>' + esc(nd(lab(d))) + '</th>').join('') + '</tr></thead><tbody>' +
+    MCHK_BR.map(b => '<tr><td>' + esc(b) + '</td>' + a.ds.map(d => cell(b, d)).join('') + '</tr>').join('') + '</tbody></table></div>' +
+    '<div class="card"><b>भरिन बाँकी (' + nd(a.miss.length) + ')</b>' + (a.miss.length ? '<ul>' + MCHK_BR.map(b => { const l = a.miss.filter(x => x.b === b); return l.length ? '<li><b>' + esc(b) + ':</b> ' + l.map(x => esc(nd(x.lab) + ' ' + x.sn)).join(', ') + '</li>' : ''; }).join('') + '</ul>' : '<p>सबै पूरा ✅</p>') + '</div>' +
+    '<div class="card"><b>असामान्य (शाखाको जम्मा) (' + nd(a.odd.length) + ')</b><small> — दूध ५०% भन्दा बढी फरक, FAT २ भन्दा कम वा अघिल्लोभन्दा १ ले घटेको। पहिलो दिन र अघिल्लो सत्र नभएको छोडिएको छ।</small>' + (a.odd.length ? '<ul>' + a.odd.map(x => '<li>' + esc(nd(x.lab) + ' · ' + x.b + ' · ' + x.sn + ' · ' + x.t) + '</li>').join('') + '</ul>' : '<p>केही छैन ✅</p>') + '</div>' +
+    '<div class="alert orange">ℹ️ दैनिक बिक्री र कृषक प्रविष्टिसँग तुलना पछि थपिन्छ।</div>' };
+};
+ACC.mchk = 1;
