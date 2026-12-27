@@ -84,7 +84,7 @@ R.myacct = (a, q) => {
 
 /* ---------- branch manager: katti edit (overlay) ---------- */
 const puOf = (kind, per, br) => (S.pup || []).find(x => x.id === 'pu_' + kind + '_' + per + '_' + br && !x.del);
-const EDIDX = { loan: 5, msave: 3 };
+const EDIDX = { loan: 5, msave: 3, bsave: 3 };
 R.pered = (a, q) => {
   const mine = myBranch(), brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), br = mine || q.b || (brs[0] || {}).id || '', kind = ['loan', 'msave', 'osave'].includes(q.k) ? q.k : 'loan';
   const pers = perPeriods(kind === 'osave' ? 'msave' : kind, br), per = pers.includes(q.p) ? q.p : pers[0];
@@ -200,6 +200,36 @@ R.dsale = (a, q) => {
       document.querySelectorAll('.dl').forEach(b => b.onclick = () => { if (!confirm('यो उधारो हटाउने?')) return; const x = anyId('dsale', b.dataset.id); x.del = true; putRec('dsale', x); persist(); cloudSync(); render(); });
       const st = $('#settle'); if (st) st.onclick = () => { const p = vals($('#sf')).p; if (!confirm(perLabel(p) + ' को भुक्तानीमा ' + open.length + ' उधारो (रु. ' + f0(open.reduce((t, x) => t + (+x.amt || 0), 0)) + ') कट्टी गर्ने?')) return; open.forEach(x => { x.per = p; putRec('dsale', x); }); persist(); cloudSync(); toast('✔ कट्टी भयो — शाखा हिसाबमा "अन्य कट्टी" मा देखिन्छ'); go('#/dsale?b=' + br + '&p=' + p); };
       $('#pxl').onclick = () => exportXlsx(spec, 'dana_dhuto_katti_' + br); $('#ppdf').onclick = () => exportPdf(spec, 'dana_dhuto_katti_' + br);
+    },
+  };
+};
+
+/* ---------- पाक्षिक हिसाब पेश: one form for the branch manager (monthly saving + bal saving + loan), submitted once per payment period ---------- */
+const psOf = (per, br) => (S.psub || []).find(x => x.id === 'ps_' + per + '_' + br && !x.del);
+R.psub = (a, q) => {
+  const mine = myBranch(), brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), br = mine || q.b || (brs[0] || {}).id || '';
+  const pers = perPeriods('milkpay', br), per = pers.includes(q.p) ? q.p : pers[0];
+  if (!per) return { title: '📝 पाक्षिक हिसाब पेश', html: '<div class="card">यो शाखाको दूध भुक्तानी अवधि आएको छैन।</div>' };
+  const lps = perPeriods('loan', br), lp = lps.includes(q.l) ? q.l : lps[0], bps = perPeriods('bsave', br).filter(p => p !== 'all'), bp = bps.includes(q.s) ? q.s : bps[0];
+  const sections = [['msave', '💰 मासिक बचत', per, 0, 3], ['bsave', '🧒 बाल बचत', bp, 0, 3], ['loan', '🏦 ऋण कट्टी', lp, 1, 5]].map(([k, t, p, noi, ai]) => { const raw = p ? perAll().find(r => r.kind === k && r.per === p && r.br === br) : null, pu = p ? puOf(k, p, br) : null; return { k, t, p, noi, ai, rows: raw ? raw.rows : null, pu: pu || (p ? { id: 'pu_' + k + '_' + p + '_' + br, kind: k, per: p, br, branch: br, ed: {}, add: [] } : null) }; });
+  const done = psOf(per, br), val = (s, r, i) => s.pu && s.pu.ed[i] !== undefined ? s.pu.ed[i] : r[s.ai];
+  const hd = '<div class="card ctl"><form onsubmit="return false">' + (mine ? '' : selIn('b', '🏪 शाखा', brs.map(b => ({ v: b.id, label: b.name })), br)) + selIn('p', '📅 दूध भुक्तानी अवधि', pers.map(p => ({ v: p, label: perLabel(p) })), per) + (lps.length ? selIn('l', '🏦 ऋणको अवधि', lps.map(p => ({ v: p, label: perLabel(p) })), lp) : '') + (bps.length ? selIn('s', '🧒 बाल बचतको अवधि', bps.map(p => ({ v: p, label: perLabel(p) })), bp) : '') + '</form></div>' +
+    (done ? '<div class="alert green">✔ पेश गरिएको: ' + esc(String(done.at || '').slice(0, 16).replace('T', ' ')) + ' · ' + esc(done.by || '') + ' — चाहेमा सुधारेर फेरि पेश गर्न मिल्छ।</div>' : '<div class="alert orange">⏳ यो अवधिको हिसाब अझै पेश भएको छैन।</div>');
+  const tbl = (s, si) => s.rows ? '<h3>' + s.t + ' <small>' + esc(perLabel(s.p)) + '</small></h3><div class="report"><table class="tbl"><thead><tr><th>' + (s.k === 'bsave' ? 'खाता' : 'दूध नं') + '</th><th>सदस्य</th>' + (s.k === 'loan' ? '<th class="n">बाँकी ऋण</th>' : '') + '<th class="n">' + (s.k === 'loan' ? 'ऋण कट्टी' : 'रकम') + '</th></tr></thead><tbody>' + s.rows.map((r, i) => '<tr><td>' + (s.k === 'bsave' ? esc(r[0]) : nd(r[s.noi])) + '</td><td>' + esc(s.k === 'bsave' ? r[1] : perName(br, r[s.noi])) + '</td>' + (s.k === 'loan' ? '<td class="n">' + f0(r[2]) + '</td>' : '') + '<td class="n"><input class="inp num" style="width:90px" inputmode="decimal" data-s="' + si + '" data-r="' + i + '" value="' + esc(val(s, r, i)) + '"></td></tr>').join('') + '<tr><td colspan="' + (s.k === 'loan' ? 3 : 2) + '"><b>जम्मा</b></td><td class="n"><b id="t' + si + '"></b></td></tr></tbody></table></div>' : '<h3>' + s.t + '</h3><div class="card">यो अवधिको सूची आएको छैन।</div>';
+  return {
+    title: '📝 पाक्षिक हिसाब पेश',
+    html: hd + '<p class="help">तीनवटै सूची (मासिक बचत, बाल बचत, ऋण) एकै ठाउँमा छन्। रकम मिलाएर तल एकैपटक "पेश गर्ने" थिच्नुहोस्। जम्मा आफैं हिसाब हुन्छ।</p>' + sections.map(tbl).join('') + '<div class="card"><b>जम्मा कट्टी</b><div class="kv"><span>मासिक बचत</span><b id="g0"></b></div><div class="kv"><span>बाल बचत</span><b id="g1"></b></div><div class="kv"><span>ऋण कट्टी</span><b id="g2"></b></div></div>' +
+      '<button class="btn big green" id="sub">✅ पेश गर्ने (तीनवटै एकैपटक)</button> <a class="btn blue" href="#/per?b=' + br + '&k=milkpay&p=' + per + '">🖨️ भुक्तानी हेर्ने / प्रिन्ट</a>',
+    after() {
+      const f = document.querySelector('.ctl form'), go2 = () => go('#/psub?b=' + (f.elements.b ? f.elements.b.value : br) + '&p=' + f.elements.p.value + (f.elements.l ? '&l=' + f.elements.l.value : '') + (f.elements.s ? '&s=' + f.elements.s.value : ''));
+      Array.from(f.elements).forEach(e => { if (e.name) e.onchange = go2; });
+      const calc = () => sections.forEach((s, si) => { let t = 0; if (s.rows) s.rows.forEach((r, i) => { const el = document.querySelector('[data-s="' + si + '"][data-r="' + i + '"]'); t += +toNum(el ? el.value : r[s.ai]) || 0; }); const a = $('#t' + si), g = $('#g' + si); if (a) a.textContent = f0(t); if (g) g.textContent = f0(t); });
+      calc(); document.querySelectorAll('[data-s]').forEach(el => el.oninput = calc);
+      $('#sub').onclick = () => {
+        if (!confirm('मासिक बचत, बाल बचत र ऋण कट्टी एकैपटक पेश गर्ने?')) return;
+        const tot = {}; sections.forEach((s, si) => { if (!s.rows) return; s.pu.ed = {}; let t = 0; s.rows.forEach((r, i) => { const v = +toNum(document.querySelector('[data-s="' + si + '"][data-r="' + i + '"]').value) || 0; t += v; if (v !== (+r[s.ai] || 0)) s.pu.ed[i] = v; }); tot[s.k] = t; putRec('pup', s.pu); });
+        putRec('psub', { id: 'ps_' + per + '_' + br, br, branch: br, per, lper: lp || '', bper: bp || '', at: nowIso(), tot, st: 'submitted' }); persist(); cloudSync(); toast('✔ पेश भयो — कार्यालयमा सिंक हुन्छ'); render();
+      };
     },
   };
 };

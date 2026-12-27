@@ -13,7 +13,7 @@ const perRec = (kind, per, br) => {
   if (kind === 'osave') return pu && (pu.add || []).length ? { kind, per, br, rows: pu.add } : null;
   if (kind === 'milkpay') return dsaleOverlay(perRec0(kind, per, br), per, br);
   const r = perRec0(kind, per, br); if (!r || !pu || !pu.ed) return r;
-  const ix = kind === 'loan' ? 5 : kind === 'msave' ? 3 : -1; if (ix < 0) return r;
+  const ix = kind === 'loan' ? 5 : (kind === 'msave' || kind === 'bsave') ? 3 : -1; if (ix < 0) return r;
   return Object.assign({}, r, { rows: r.rows.map((x, i) => { if (pu.ed[i] === undefined) return x; const y = x.slice(); y[ix] = pu.ed[i]; return y; }) });
 };
 const perName = (br, no) => { const m = memAll().find(x => x.br === br && +x.fno === +no); return m ? m.name : ''; };
@@ -67,6 +67,7 @@ R.perall = (a, q) => {
       '<div class="kpis">' + kpi('दूध भुक्तानी (रु.)', f0(T[7]), perLabel(per), '#/perall') + kpi('ऋण / बचत कट्टी', f0(T[5] + T[4]), 'ऋण ' + f0(T[5]) + ' · बचत ' + f0(T[4]), '#/perall') + kpi('बाँकी ऋण (रु.)', f0(T[11]), lp ? perLabel(lp) + ' पछि' : '', '#/perall', 'warn') + kpi('बाल बचत कट्टी गर्नुपर्ने', f0(bs), bp ? perLabel(bp) : '', '#/per?k=bsave') + '</div>' +
       '<div class="acts"><button class="btn blue" id="pxl">📊 Excel</button><button class="btn blue" id="ppdf">📄 PDF</button><a class="btn grey" href="#/per">📑 शाखा अनुसार हेर्ने</a><button class="btn green" id="bodp">📤 BOD लाई पठाउने</button></div>' +
       '<div class="report"><table class="tbl"><thead><tr>' + cols.map(c => '<th' + (c.r ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map((v, i) => '<td' + (cols[i].r ? ' class="n"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('') + '<tr class="tot">' + foot[0].map((v, i) => '<td' + (cols[i].r ? ' class="n"' : '') + '><b>' + esc(v) + '</b></td>').join('') + '</tr></tbody></table></div>' +
+      '<div class="card"><b>📝 पाक्षिक हिसाब पेश स्थिति</b>' + brs.map(b => { const d = psOf(per, b.id); return '<div class="kv"><span>' + esc(b.name) + '</span><b>' + (d ? '✔ ' + esc(String(d.at || '').slice(5, 16).replace('T', ' ')) : '⏳ बाँकी') + '</b></div>'; }).join('') + '</div>' +
       '<p class="muted">ऋणको हिसाब छुट्टै अवधिको (' + esc(lp ? perLabel(lp) : '—') + ') फाइलबाट हो। कट्टी पछि बाँकी = सुरु बाँकी − (असुली − ब्याज)।</p>',
     after() { const f = document.querySelector('.ctl form'); f.elements.p.onchange = () => go('#/perall?p=' + f.elements.p.value); $('#pxl').onclick = () => exportXlsx(spec, file); $('#ppdf').onclick = () => exportPdf(spec, file); $('#bodp').onclick = () => { bodPublish(); toast('✔ BOD रिपोर्ट तयार भयो'); cloudSync(true); }; },
   };
