@@ -53,8 +53,8 @@ R.inbox = (a, q) => {
 };
 R.msgnew = () => {
   // a request (माग) can go to anyone at any level; instructions go down from supervisors and above
-  const l = lvl(), boss = l <= 3 && !isBr(), kinds = Object.entries(MK).filter(([k]) => boss || k === 'req' || k === 'notice');
-  const tos = (l <= 2 ? [{ v: 'all', label: '👥 सबैलाई' }] : []).concat(['admin', 'top', 'sup', 'op', 'br', 'farm', 'drv'].filter(r => r !== myRole()).map(r => ({ v: 'r:' + r, label: roleName(r) + ' (सबै)' })), l <= 2 ? unitsOf('dept').map(d => ({ v: 'd:' + d.id, label: '🏢 ' + d.name })) : [], (S.users || []).filter(u => u.id !== myId()).map(u => ({ v: 'u:' + u.id, label: '👤 ' + u.name + ' — ' + roleName(u.role) + (u.dept ? ', ' + placeName(u.dept) : '') })));
+  const l = lvl(), boss = (l <= 3 && !isBr()) || isBod(), kinds = Object.entries(MK).filter(([k]) => boss || k === 'req' || k === 'notice');
+  const tos = (l <= 2 ? [{ v: 'all', label: '👥 सबैलाई' }] : []).concat(['admin', 'top', 'sup', 'op', 'br', 'farm', 'drv', 'bod', 'mem'].filter(r => r !== myRole()).map(r => ({ v: 'r:' + r, label: roleName(r) + ' (सबै)' })), l <= 2 ? unitsOf('dept').map(d => ({ v: 'd:' + d.id, label: '🏢 ' + d.name })) : [], (S.users || []).filter(u => u.id !== myId()).map(u => ({ v: 'u:' + u.id, label: '👤 ' + u.name + ' — ' + roleName(u.role) + (u.dept ? ', ' + placeName(u.dept) : '') })));
   return {
     title: boss ? '📢 निर्देशन / माग पठाउने' : '🙋 माग / अनुरोध पठाउने',
     html: '<form id="f" class="card" onsubmit="return false"><div class="lb">प्रकार</div>' + choice('kind', kinds.map(([k, n]) => ({ v: k, label: n })), boss ? 'instr' : 'req', 'two') + selIn('to', 'कसलाई?', tos, tos[0] && tos[0].v) + txtIn('title', 'शीर्षक', '', boss ? 'placeholder="जस्तै: भोलि १०० बोरा दाना बनाउने"' : 'placeholder="जस्तै: २ प्याकेट सर्फ र १ ब्रस चाहियो"') +

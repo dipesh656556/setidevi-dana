@@ -1,0 +1,164 @@
+'use strict';
+/* ========== SMPC for all — farmer login, branch katti edits, BOD report, built-in assistant ==========
+ * farmer login id = '88' + centre digit + 5-digit milk no (so the normal phone/PIN login works; the PIN is given by the office)
+ * fv   : one slim record per farmer (own milk / payment / loan / saving) — readable only by that farmer and top level
+ * pup  : branch manager's edits on a period sheet (loan katti, monthly saving, optional saving) — overlay on the office sheet
+ * bodr : summary for the Board (BOD) — read only; BOD may only send instructions
+ */
+LV.mem = 4; LV.bod = 4;
+const isMem = () => cloud().role === 'mem', isBod = () => cloud().role === 'bod';
+const MEM_OK = ['home', 'myacct', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'help'];
+const BOD_OK = ['home', 'bodrep', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'help'];
+const memPhone = (br, no) => { const k = Object.keys(MEMBR).find(x => MEMBR[x] === br); return k ? '88' + k + String(+no || 0).padStart(5, '0') : ''; };
+const memOfPhone = ph => { ph = String(ph || ''); return /^88\d{6}$/.test(ph) ? { br: MEMBR[+ph[2]] || '', no: +ph.slice(3) } : null; };
+ACC.fadm = 1; ACC.pered = 3; ACC.bodrep = 4; ACC.myacct = 4; ACC.help = 4;
+const fvMine = () => live('fv').find(r => r.ph === cloud().phone);
+const nowIso = () => new Date().toISOString();
+const putRec = (col, rec) => { rec.u = nowIso(); rec.by = me(); rec.uid = rec.uid || myId(); const i = S[col].findIndex(r => r.id === rec.id); if (i >= 0) S[col][i] = rec; else S[col].push(rec); S.dirty[col + ':' + rec.id] = 1; };
+
+/* ---------- admin: build farmer records + logins ---------- */
+function fvBuild() {
+  const loanP = perPeriods('loan', ''), msP = perPeriods('msave', ''), mpP = perPeriods('milkpay', ''); let n = 0;
+  memAll().forEach(m => {
+    const ph = memPhone(m.br, m.fno); if (!ph) return;
+    const mon = [...new Set((m.d || []).map(r => +String(r[0]).slice(0, 2)))].map(mo => [mo, monTot(m, mo)]);
+    const loan = loanP.map(p => { const rr = ((perRec('loan', p, m.br) || {}).rows || []).filter(r => +r[1] === +m.fno); return rr.length ? [p, sumc(rr, 2), sumc(rr, 3), sumc(rr, 4), sumc(rr, 5)] : null; }).filter(Boolean);
+    const ms = msP.map(p => { const rr = ((perRec('msave', p, m.br) || {}).rows || []).filter(r => +r[0] === +m.fno); return rr.length ? [p, sumc(rr, 3)] : null; }).filter(Boolean);
+    const mp = mpP.map(p => { const rr = ((perRec('milkpay', p, m.br) || {}).rows || []).filter(r => +r[0] === +m.fno); return rr.length ? [p, sumc(rr, 2), (rr[0] || [])[4], sumc(rr, 6), sumc(rr, 7), sumc(rr, 8), sumc(rr, 9), sumc(rr, 10), sumc(rr, 11)] : null; }).filter(Boolean);
+    const rec = { id: 'fv_' + ph, ph, br: m.br, no: m.fno, name: m.name, mon, d: (m.d || []).slice(-45), loan, ms, mp }, old = anyId('fv', rec.id);
+    if (old && JSON.stringify(Object.assign({}, old, { u: 0, by: 0, uid: 0, upd: 0 })) === JSON.stringify(Object.assign({}, rec, { u: 0, by: 0, uid: 0, upd: 0 }))) return;
+    rec.upd = nowIso(); if (old) rec.uid = old.uid; putRec('fv', rec); n++;
+  });
+  persist(); return n;
+}
+R.fadm = (a, q) => {
+  const brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), br = q.b || (brs[0] || {}).id || '', l = memAll().filter(m => m.br === br).sort((x, y) => (+x.fno || 0) - (+y.fno || 0));
+  return {
+    title: '🧑‍🌾 कृषक लगइन',
+    html: '<div class="card"><p class="help">कृषकको लगइन = <b>शाखा + दूध नम्बर + PIN</b>। PIN कार्यालयले दिन्छ। पहिले "कृषक खाता अपडेट" थिचेर हरेक कृषकको आफ्नै हिसाब तयार गर्नुहोस् (सदस्य, दूध, ऋण, बचत)।</p>' +
+      '<button class="btn big green" id="fvb">🔄 कृषक खाता अपडेट (' + nd(memAll().length) + ' कृषक)</button></div>' +
+      '<div class="card ctl"><form onsubmit="return false">' + selIn('b', '🏪 शाखा', brs.map(b => ({ v: b.id, label: b.name })), br) + '</form></div>' +
+      '<div class="acts"><button class="btn blue" id="bulk">🔑 यो शाखाका सबैको लगइन बनाउने (अनियमित PIN) + Excel</button></div>' +
+      '<div class="report">' + l.slice(0, 200).map(m => listRow('#/memv/' + m.id, esc(m.fno), '<b>' + esc(m.name) + '</b><small>लगइन आइडी ' + nd(memPhone(m.br, m.fno)) + '</small>', '<button class="btn grey mk" data-n="' + m.fno + '">PIN</button>')).join('') + '</div>',
+    after() {
+      const f = document.querySelector('.ctl form'); f.elements.b.onchange = () => go('#/fadm?b=' + f.elements.b.value);
+      $('#fvb').onclick = () => { const n = fvBuild(); toast('✔ ' + nd(n) + ' कृषकको खाता तयार / अपडेट'); cloudSync(true); };
+      const mkUser = async (m, pin) => { const r = await cloudCall({ action: 'setuser', target: memPhone(m.br, m.fno), name: m.name, role: 'mem', dept: '', pin, active: true }); return r; };
+      document.querySelectorAll('.mk').forEach(b => b.onclick = e => {
+        e.preventDefault(); e.stopPropagation(); const m = l.find(x => String(x.fno) === b.dataset.n); if (!m) return;
+        const md = modal('<form onsubmit="return false"><h3>🔑 ' + esc(m.name) + '</h3><p class="help">लगइन आइडी ' + nd(memPhone(m.br, m.fno)) + '</p>' + fld('🔢 PIN (४–६ अंक)', '<input class="inp num pin" name="pin" inputmode="numeric" maxlength="6" value="' + String(1000 + Math.floor(Math.random() * 9000)) + '">') + '<button class="btn big green" id="pok">✔ बनाउने</button></form>');
+        $('#pok').onclick = async () => { try { const r = await mkUser(m, cleanDigits(vals(md).pin)); toast(r.ok ? '✔ तयार' : '⚠️ ' + (ERR[r.error] || r.error)); if (r.ok) closeModal(); } catch (e) { toast('⚠️ जडान हुन सकेन'); } };
+      });
+      $('#bulk').onclick = async () => {
+        if (!confirm('यो शाखाका ' + l.length + ' कृषकको लगइन बनाउने? (जडान नभएका मात्र नयाँ बन्छन्, भएकाको PIN फेरिँदैन)')) return;
+        const out = []; let ok = 0, ex = 0;
+        for (const m of l) { const pin = String(1000 + Math.floor(Math.random() * 9000)); try { const r = await mkUser(m, pin); if (r.ok) { ok++; out.push([nd(m.fno), m.name, memPhone(m.br, m.fno), pin]); } else ex++; } catch (e) { ex++; } $('#bulk').textContent = '⏳ ' + (ok + ex) + '/' + l.length; }
+        toast('✔ ' + nd(ok) + ' बने · ' + nd(ex) + ' बनेनन्');
+        if (out.length) exportXlsx({ title: 'कृषक लगइन — ' + brName(br), sub: 'शाखा + दूध नम्बर + PIN', table: { cols: [{ h: 'दूध नं' }, { h: 'कृषक' }, { h: 'लगइन आइडी' }, { h: 'PIN' }], rows: out, foot: [] } }, 'krishak_login_' + br);
+      };
+    },
+  };
+};
+
+/* ---------- farmer screens ---------- */
+const mlast = a => a[a.length - 1];
+function memHome(head, alerts) {
+  const f = fvMine(), mo = f && f.mon.length ? mlast(f.mon) : null, mp = f && f.mp.length ? mlast(f.mp) : null, ln = f && f.loan.length ? mlast(f.loan) : null;
+  return { title: 'SMPC for all', html: head + alerts + (f ? '<div class="card"><b>🧑‍🌾 ' + esc(f.name) + '</b><br><small>दूध नं. ' + nd(f.no) + ' · ' + esc(brName(f.br)) + '</small></div>' +
+    '<div class="kpis">' + kpi(mo ? monName(mo[0]) + ' को दूध (लि.)' : 'दूध', mo ? num(mo[1]) : '—', '', '#/myacct?t=milk', 'hero') + kpi('पछिल्लो खुद भुक्तानी', mp ? f0(mp[8]) : '—', mp ? perLabel(mp[0]) : '', '#/myacct?t=pay') + kpi('बाँकी ऋण', ln ? f0(Math.max(0, ln[1] - Math.max(0, ln[4] - ln[2] - ln[3]))) : '०', ln ? perLabel(ln[0]) : '', '#/myacct?t=loan') + kpi('मासिक बचत कट्टी', f.ms.length ? f0(mlast(f.ms)[1]) : '—', f.ms.length ? perLabel(mlast(f.ms)[0]) : '', '#/myacct?t=save') + '</div>' +
+    '<div class="row2"><a class="btn big green" href="#/myacct">📒 मेरो खाता</a><a class="btn big blue" href="#/msgnew">🙋 कार्यालयलाई सन्देश</a></div>'
+    : '<div class="card">तपाईंको खाता अहिले तयार भएको छैन। इन्टरनेट भएको बेला ☁️ सिंक गर्नुहोस् वा कार्यालयमा सोध्नुहोस्।</div>') + '<a class="btn grey" href="#/help">🤖 सहायक — प्रश्न सोध्नुहोस्</a>' };
+}
+R.myacct = (a, q) => {
+  const f = fvMine(); if (!f) return { title: '📒 मेरो खाता', html: '<div class="card">खाता तयार भएको छैन।</div>' };
+  const t = ['milk', 'pay', 'loan', 'save'].includes(q.t) ? q.t : 'milk', tab = (k, n) => '<a class="chip' + (k === t ? ' on' : '') + '" href="#/myacct?t=' + k + '">' + n + '</a>', th = h => '<tr>' + h.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + x + '</th>').join('') + '</tr>', tr = r => '<tr>' + r.map((x, i) => '<td' + (i ? ' class="n"' : '') + '>' + x + '</td>').join('') + '</tr>';
+  let body = '';
+  if (t === 'milk') body = '<h3>📅 महिना अनुसार दूध</h3><div class="report"><table class="tbl"><thead>' + th(['महिना', 'लिटर']) + '</thead><tbody>' + f.mon.map(m => tr([monName(m[0]), num(m[1])])).join('') + '</tbody></table></div>' +
+    '<h3>🥛 पछिल्लो दैनिक दूध</h3><div class="report"><table class="tbl"><thead>' + th(['मिति', 'बिहान', 'साँझ', 'फ्याट', 'SNF']) + '</thead><tbody>' + f.d.slice().reverse().map(r => tr([nd(String(r[0]).replace('-', '/')), num(r[1]), num(r[2]), r[3] == null ? '—' : num(r[3]), r[4] == null ? '—' : num(r[4])])).join('') + '</tbody></table></div>';
+  if (t === 'pay') body = '<h3>💰 १५ दिने भुक्तानी</h3><div class="report"><table class="tbl"><thead>' + th(['अवधि', 'लि.', 'दूध रकम', 'चाडपर्व', 'बचत', 'ऋण कट्टी', 'अन्य', 'खुद']) + '</thead><tbody>' + f.mp.map(r => tr([perLabel(r[0]), num(r[1]), f0(r[3]), f0(r[4]), f0(r[5]), f0(r[6]), f0(r[7]), '<b>' + f0(r[8]) + '</b>'])).join('') + '</tbody></table></div>';
+  if (t === 'loan') body = '<h3>🏦 ऋण विवरण</h3><div class="report"><table class="tbl"><thead>' + th(['अवधि', 'सुरु बाँकी', 'ब्याज', 'असुली', 'बाँकी']) + '</thead><tbody>' + f.loan.map(r => tr([perLabel(r[0]), f0(r[1]), f0(r[2] + r[3]), f0(r[4]), '<b>' + f0(Math.max(0, r[1] - Math.max(0, r[4] - r[2] - r[3]))) + '</b>'])).join('') + '</tbody></table></div>' + (f.loan.length ? '' : '<div class="card">तपाईंको ऋण छैन।</div>');
+  if (t === 'save') body = '<h3>💰 मासिक बचत कट्टी</h3><div class="report"><table class="tbl"><thead>' + th(['अवधि', 'रकम']) + '</thead><tbody>' + f.ms.map(r => tr([perLabel(r[0]), f0(r[1])])).join('') + '</tbody></table></div><p class="muted">बचत जम्मा रकम (कुल मौज्दात) कार्यालयको FINMAN अनुसार हुन्छ।</p>';
+  return { title: '📒 मेरो खाता', html: '<div class="card"><b>' + esc(f.name) + '</b> <small>दूध नं. ' + nd(f.no) + '</small></div><div class="chips">' + tab('milk', '🥛 दूध') + tab('pay', '💰 भुक्तानी') + tab('loan', '🏦 ऋण') + tab('save', '🏧 बचत') + '</div>' + body + '<p class="muted">अन्तिम अपडेट: ' + esc(String(f.upd || '').slice(0, 10)) + '</p>' };
+};
+
+/* ---------- branch manager: katti edit (overlay) ---------- */
+const puOf = (kind, per, br) => (S.pup || []).find(x => x.id === 'pu_' + kind + '_' + per + '_' + br && !x.del);
+const EDIDX = { loan: 5, msave: 3 };
+R.pered = (a, q) => {
+  const mine = myBranch(), brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), br = mine || q.b || (brs[0] || {}).id || '', kind = ['loan', 'msave', 'osave'].includes(q.k) ? q.k : 'loan';
+  const pers = perPeriods(kind === 'osave' ? 'msave' : kind, br), per = pers.includes(q.p) ? q.p : pers[0];
+  const head = '<div class="card ctl"><form onsubmit="return false">' + (mine ? '' : selIn('b', '🏪 शाखा', brs.map(b => ({ v: b.id, label: b.name })), br)) + selIn('p', '📅 अवधि', pers.map(p => ({ v: p, label: perLabel(p) })), per) + '</form></div>' +
+    '<div class="chips">' + [['loan', '🏦 ऋण कट्टी'], ['msave', '💰 मासिक बचत'], ['osave', '🎉 ऐच्छिक / अन्य बचत']].map(k => '<a class="chip' + (k[0] === kind ? ' on' : '') + '" href="#/pered?k=' + k[0] + '&b=' + br + '&p=' + (per || '') + '">' + k[1] + '</a>').join('') + '</div>';
+  const wire = () => { const f = document.querySelector('.ctl form'); f.elements.p.onchange = () => go('#/pered?k=' + kind + '&b=' + (f.elements.b ? f.elements.b.value : br) + '&p=' + f.elements.p.value); if (f.elements.b) f.elements.b.onchange = () => go('#/pered?k=' + kind + '&b=' + f.elements.b.value); };
+  if (!per) return { title: '✏️ कट्टी सुधार', html: head + '<div class="card">अवधि भेटिएन।</div>', after: wire };
+  const pu = puOf(kind, per, br) || { id: 'pu_' + kind + '_' + per + '_' + br, kind, per, br, branch: br, ed: {}, add: [] };
+  const info = kind === 'osave' ? '' : '<p class="help">कार्यालयले दिएको ' + (kind === 'loan' ? 'ऋण कट्टी' : 'मासिक बचत') + ' यहाँ सुधार्न सकिन्छ। सुधारेपछि जम्मा र बाँकी ऋण आफैं हिसाब हुन्छ, र कार्यालयको रिपोर्टमा पनि सरिन्छ।</p>';
+  let rec0 = null; if (kind !== 'osave') { rec0 = perAll().find(r => r.kind === kind && r.per === per && r.br === br); if (!rec0) return { title: '✏️ कट्टी सुधार', html: head + '<div class="card">यो अवधिको हिसाब आएको छैन।</div>', after: wire }; }
+  const bk = '<button class="btn big green" id="sv">💾 सुरक्षित गर्ने</button> <a class="btn blue" href="#/per?b=' + br + '&k=' + kind + '&p=' + per + '">🖨️ हेर्ने / प्रिन्ट / Excel</a>';
+  if (kind === 'osave') {
+    const rows = pu.add || [];
+    return { title: '✏️ ऐच्छिक / अन्य बचत', html: head + '<p class="help">ऐच्छिक बचत गर्ने सदस्य र रकम थप्नुहोस् (दूध नं., रकम)।</p><div class="card"><form id="af" onsubmit="return false"><div class="row2">' + numIn('no', 'दूध नं.', '') + numIn('amt', 'रकम (रु.)', '') + '</div><button class="btn green" id="ad">➕ थप्ने</button></form></div>' +
+      '<div class="report"><table class="tbl"><thead><tr><th>दूध नं</th><th>सदस्य</th><th class="n">रकम</th><th></th></tr></thead><tbody>' + rows.map((r, i) => '<tr><td>' + nd(r[0]) + '</td><td>' + esc(perName(br, r[0])) + '</td><td class="n">' + f0(r[2]) + '</td><td><button class="btn grey rm" data-i="' + i + '">✖</button></td></tr>').join('') + '<tr><td colspan="2"><b>जम्मा</b></td><td class="n"><b>' + f0(sumc(rows, 2)) + '</b></td><td></td></tr></tbody></table></div>' + bk,
+      after() { wire(); const save = () => { pu.u = 0; putRec('pup', pu); persist(); render(); };
+        $('#ad').onclick = () => { const v = vals($('#af')), no = toNum(v.no), amt = toNum(v.amt); if (!no || !amt) { toast('दूध नं. र रकम लेख्नुहोस्'); return; } pu.add = (pu.add || []).concat([[no, perName(br, no), amt]]); save(); };
+        document.querySelectorAll('.rm').forEach(b => b.onclick = () => { pu.add.splice(+b.dataset.i, 1); save(); });
+        $('#sv').onclick = () => { toast('✔ सुरक्षित भयो'); }; } };
+  }
+  const idx = EDIDX[kind], rows = rec0.rows, val = (r, i) => pu.ed && pu.ed[i] !== undefined ? pu.ed[i] : r[idx];
+  const calc = () => { let t = 0, rem = 0; rows.forEach((r, i) => { const el = document.querySelector('[data-r="' + i + '"]'), v = +toNum(el ? el.value : val(r, i)) || 0; t += v; if (kind === 'loan') { const b = Math.max(0, (+r[2] || 0) - Math.max(0, v - (+r[3] || 0) - (+r[4] || 0))); rem += b; const c = document.querySelector('[data-b="' + i + '"]'); if (c) c.textContent = f0(b); } }); const T = $('#tt'), R2 = $('#tr'); if (T) T.textContent = f0(t); if (R2) R2.textContent = f0(rem); };
+  return {
+    title: '✏️ ' + (kind === 'loan' ? 'ऋण कट्टी' : 'मासिक बचत') + ' सुधार', html: head + info +
+      '<div class="report"><table class="tbl"><thead><tr><th>दूध नं</th><th>सदस्य</th>' + (kind === 'loan' ? '<th class="n">सुरु बाँकी</th><th class="n">ब्याज</th>' : '') + '<th class="n">' + (kind === 'loan' ? 'ऋण कट्टी' : 'रकम') + '</th>' + (kind === 'loan' ? '<th class="n">पछि बाँकी</th>' : '') + '</tr></thead><tbody>' +
+      rows.map((r, i) => { const no = kind === 'loan' ? r[1] : r[0]; return '<tr><td>' + nd(no) + '</td><td>' + esc(perName(br, no)) + '</td>' + (kind === 'loan' ? '<td class="n">' + f0(r[2]) + '</td><td class="n">' + f0((+r[3] || 0) + (+r[4] || 0)) + '</td>' : '') + '<td class="n"><input class="inp num" style="width:90px" inputmode="decimal" data-r="' + i + '" value="' + esc(val(r, i)) + '"></td>' + (kind === 'loan' ? '<td class="n" data-b="' + i + '"></td>' : '') + '</tr>'; }).join('') +
+      '<tr><td colspan="2"><b>जम्मा</b></td>' + (kind === 'loan' ? '<td></td><td></td>' : '') + '<td class="n"><b id="tt"></b></td>' + (kind === 'loan' ? '<td class="n"><b id="tr"></b></td>' : '') + '</tr></tbody></table></div>' + bk,
+    after() { wire(); calc(); document.querySelectorAll('[data-r]').forEach(el => el.oninput = calc);
+      $('#sv').onclick = () => { pu.ed = {}; document.querySelectorAll('[data-r]').forEach(el => { const i = +el.dataset.r, v = +toNum(el.value) || 0; if (v !== (+rows[i][idx] || 0)) pu.ed[i] = v; }); putRec('pup', pu); persist(); toast('✔ सुरक्षित भयो — कार्यालयमा सिंक हुन्छ'); cloudSync(); }; },
+  };
+};
+
+/* ---------- BOD ---------- */
+function bodPublish() {
+  const per = perPeriods('milkpay', '')[0]; if (!per) return 0;
+  const brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), lp = perPeriods('loan', '')[0] || '';
+  const g = (k, p, b) => { const r = perRec(k, p, b); return r ? r.rows : []; }, rem = r => Math.max(0, (+r[2] || 0) - Math.max(0, (+r[5] || 0) - (+r[3] || 0) - (+r[4] || 0)));
+  const rows = brs.map(b => { const m = g('milkpay', per, b.id), l = g('loan', lp, b.id), s = g('msave', per, b.id); return [b.name, m.length, sumc(m, 2), sumc(m, 6), sumc(m, 9), sumc(m, 8) + sumc(s, 3), sumc(m, 11), l.reduce((t, r) => t + rem(r), 0)]; });
+  const tot = rows.reduce((t, r) => r.map((v, i) => i ? (+t[i] || 0) + v : 'जम्मा'), []);
+  putRec('bodr', { id: 'bodr_' + per, per, lp, rows, tot }); persist(); return 1;
+}
+R.bodrep = () => {
+  const l = live('bodr').sort((a, b) => String(b.per).localeCompare(String(a.per))), r = l[0];
+  return { title: '📊 BOD रिपोर्ट', html: r ? '<div class="card"><b>दूध भुक्तानी अवधि: ' + esc(perLabel(r.per)) + '</b><br><small>ऋण: ' + esc(r.lp ? perLabel(r.lp) : '—') + '</small></div><div class="report"><table class="tbl"><thead><tr><th>शाखा</th><th class="n">कृषक</th><th class="n">दूध लि.</th><th class="n">दूध रकम</th><th class="n">ऋण कट्टी</th><th class="n">बचत कट्टी</th><th class="n">खुद भुक्तानी</th><th class="n">बाँकी ऋण</th></tr></thead><tbody>' +
+    r.rows.concat([r.tot]).map(x => '<tr>' + x.map((v, i) => '<td' + (i ? ' class="n"' : '') + '>' + (i ? (i === 1 ? nd(v) : f0(v)) : esc(v)) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '<div class="card">अहिले रिपोर्ट आएको छैन।</div>' };
+};
+function bodHome(head, alerts) {
+  return { title: 'SMPC for all — BOD', html: head + alerts + '<div class="card"><b>👥 सञ्चालक समिति (BOD)</b><p class="help">तपाईं रिपोर्ट हेर्न र कार्यालयलाई निर्देशन पठाउन मात्र सक्नुहुन्छ। डाटा सुधार्न मिल्दैन।</p></div><div class="row2"><a class="btn big green" href="#/bodrep">📊 रिपोर्ट हेर्ने</a><a class="btn big blue" href="#/msgnew">📢 निर्देशन पठाउने</a></div><a class="btn grey" href="#/inbox">📨 आएका / पठाएका</a> <a class="btn grey" href="#/help">🤖 सहायक</a>' };
+}
+
+/* ---------- built-in assistant (ready Q&A, free, works offline) ---------- */
+const HELPQ = [
+  ['*', 'एप कसरी चलाउने? / मैले के के गर्न सक्छु?', 'तल मेनु (☰ सबै विभाग) बाट आफ्नो विभाग खोल्नुहोस्। तपाईंको भूमिकाले नदेखाएको विभाग तपाईंका लागि बन्द हो — त्यसका लागि कार्यालयलाई 🙋 माग / अनुरोध पठाउनुहोस्।', 'के गर्न मेनु विभाग सक्छु भूमिका'],
+  ['*', 'इन्टरनेट नभए के हुन्छ?', 'एपले फोनमै काम गर्छ र इन्टरनेट आएपछि आफैं सिंक हुन्छ। ☁️ सिंक पट्टीमा "पठाउन बाँकी" देखिए इन्टरनेट खोलेर अहिले सिंक थिच्नुहोस्।', 'इन्टरनेट सिंक offline नेट'],
+  ['*', 'PIN कसरी फेर्ने?', '⚙️ सेटिङ → ☁️ अनलाइन → 🔢 PIN फेर्ने। पुरानो र नयाँ PIN (४–६ अंक) लेख्नुहोस्। PIN बिर्सेमा कार्यालयलाई भन्नुहोस्।', 'पिन pin password बिर्से'],
+  ['mem', 'मेरो दूधको हिसाब कहाँ हेर्ने?', '🏠 होम वा 📒 मेरो खाता → 🥛 दूध मा महिना अनुसार र दैनिक (फ्याट, SNF सहित) देखिन्छ।', 'दूध हिसाब लिटर फ्याट'],
+  ['mem', 'मेरो ऋण कति बाँकी छ?', '📒 मेरो खाता → 🏦 ऋण। हरेक १५ दिनको सुरु बाँकी, ब्याज, असुली र बाँकी देखिन्छ। अन्तिम हिसाब कार्यालयको FINMAN अनुसार हुन्छ।', 'ऋण बाँकी लोन ब्याज'],
+  ['mem', 'बचत कति कट्टी भयो?', '📒 मेरो खाता → 🏧 बचत र 💰 भुक्तानी मा हेर्नुहोस्।', 'बचत कट्टी saving'],
+  ['mem', 'कार्यालयलाई सन्देश कसरी पठाउने?', 'होममा 🙋 कार्यालयलाई सन्देश थिच्नुहोस्, शीर्षक लेखेर पठाउनुहोस्। जवाफ 📨 मा आउँछ।', 'सन्देश माग उजुरी'],
+  ['mem', 'मैले गर्न नमिल्ने कुरा?', 'कृषकले आफ्नो हिसाब हेर्न र सन्देश पठाउन मात्र सक्छ। हिसाब सुधार्न, अरूको डाटा हेर्न वा दाना/स्टक विभाग खोल्न मिल्दैन।', 'नमिल्ने अनुमति'],
+  ['br', 'भुक्तानी र कट्टी कहाँ हेर्ने?', '📑 शाखा हिसाब मा आफ्नो शाखाको दूध भुक्तानी, ऋण कट्टी, बचत कट्टी (मासिक/बाल/ऐच्छिक) र दाना धुतो कट्टी देखिन्छ। Excel / PDF बटनले प्रिन्ट गर्न मिल्छ।', 'भुक्तानी कट्टी शाखा हिसाब प्रिन्ट'],
+  ['br', 'ऋण कट्टी वा मासिक बचत कसरी सुधार्ने?', '📑 शाखा हिसाब → ✏️ सुधार्ने (वा मेनुबाट कट्टी सुधार)। रकम बदल्दा जम्मा र पछि बाँकी ऋण आफैं हिसाब हुन्छ। 💾 सुरक्षित गरेपछि कार्यालयमा सिंक हुन्छ।', 'सुधार ऋण कट्टी बचत edit अपडेट'],
+  ['br', 'ऐच्छिक बचत कसरी थप्ने?', '✏️ कट्टी सुधार → 🎉 ऐच्छिक / अन्य बचत मा दूध नं. र रकम लेखेर ➕ थप्नुहोस्।', 'ऐच्छिक बचत optional'],
+  ['br', 'मैले गर्न नमिल्ने कुरा?', 'शाखा प्रमुखले आफ्नै शाखाको हिसाब हेर्न/कट्टी सुधार्न मिल्छ। अर्को शाखा, दूध बिक्री, दूध भुक्तानीको रकम बदल्न, र प्रयोगकर्ता बनाउन मिल्दैन।', 'नमिल्ने अनुमति'],
+  ['bod', 'BOD ले के गर्न सक्छ?', '📊 रिपोर्ट हेर्न र 📢 निर्देशन पठाउन मात्र। डाटा थप्न/सुधार्न मिल्दैन।', 'बोर्ड bod निर्देशन रिपोर्ट'],
+  ['admin', 'कृषक लगइन कसरी बनाउने?', '🧑‍🌾 कृषक लगइन (मेनु) → पहिले "कृषक खाता अपडेट", त्यसपछि शाखा छानेर PIN वा "सबैको लगइन बनाउने"। लगइन आइडी = ८८ + केन्द्र अंक + ५ अंकको दूध नं. (एपले देखाउँछ)। कृषक लगइनमा शाखा + दूध नं. + PIN राख्छन्।', 'कृषक लगइन farmer पिन'],
+  ['admin', 'नयाँ अवधिको डाटा कसरी हाल्ने?', '☁️ अनलाइन पेजको import बटनबाट कार्यालयले तयार पारेको फाइल हाल्नुहोस् (ऋण, बचत, दूध भुक्तानी)। त्यसपछि "कृषक खाता अपडेट" र BOD रिपोर्टमा 📤 पठाउने थिच्नुहोस्।', 'import डाटा अवधि फाइल'],
+  ['admin', 'BOD ले कसरी रिपोर्ट देख्छ?', '📊 सबै शाखाको सारांश मा "📤 BOD लाई पठाउने" थिच्नुहोस्। BOD प्रयोगकर्ता 👥 प्रयोगकर्तामा भूमिका "BOD" राखेर बनाउनुहोस्।', 'bod बोर्ड रिपोर्ट पठाउने'],
+];
+const HELPNO = { mem: 'कृषकले आफ्नो हिसाब हेर्न र सन्देश पठाउन मात्र मिल्छ।', br: 'शाखा प्रमुखले आफ्नै शाखाको हिसाब मात्र हेर्न/कट्टी सुधार्न मिल्छ।', bod: 'BOD ले रिपोर्ट हेर्न र निर्देशन पठाउन मात्र मिल्छ।', drv: 'चालकले ट्र्याक्टरको यात्रा, इन्धन, मर्मत मात्र भर्न मिल्छ।', farm: 'फार्म प्रमुखले फार्मका रेकर्ड भर्न मिल्छ, अरू विभाग मिल्दैन।' };
+R.help = (a, q) => {
+  const role = isMem() ? 'mem' : isBod() ? 'bod' : isBr() ? 'br' : lvl() === 1 ? 'admin' : 'other', s = (q.s || '').trim().toLowerCase();
+  let l = HELPQ.filter(x => x[0] === '*' || x[0] === role || (role === 'admin' && x[0] === 'br'));
+  if (s) l = HELPQ.filter(x => (x[1] + ' ' + x[2] + ' ' + x[3]).toLowerCase().includes(s) && (x[0] === '*' || x[0] === role || role === 'admin'));
+  return { title: '🤖 सहायक', html: '<div class="card"><b>नमस्ते! म SMPC सहायक हुँ।</b><p class="help">आफ्नो प्रश्न लेख्नुहोस् वा तलको सूचीबाट छान्नुहोस्। यो इन्टरनेट बिना पनि चल्छ।</p>' + (HELPNO[role] ? '<div class="alert orange">ℹ️ ' + esc(HELPNO[role]) + '</div>' : '') + '<form id="hf" onsubmit="return false">' + txtIn('s', '🔎 प्रश्न / शब्द', q.s || '') + '</form></div>' +
+    (l.length ? l.map(x => '<details class="card"><summary><b>' + esc(x[1]) + '</b></summary><p>' + esc(x[2]) + '</p></details>').join('') : '<div class="card">यो प्रश्नको उत्तर भेटिएन। 🙋 माग / अनुरोध बाट कार्यालयलाई सोध्नुहोस्।</div><a class="btn green" href="#/msgnew">🙋 कार्यालयलाई सोध्ने</a>'),
+    after() { const f = $('#hf'); f.elements.s.onchange = () => go('#/help?s=' + encodeURIComponent(f.elements.s.value)); } };
+};

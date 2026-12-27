@@ -146,8 +146,8 @@ R.cloud = () => {
       title: '☁️ अनलाइन',
       html: '<div class="card"><p class="help">☁️ लगइन गरेपछि यो फोनको सबै रेकर्ड Firebase मा सुरक्षित हुन्छ र अरू फोनमा पनि देखिन्छ। इन्टरनेट नभए पनि काम गर्न मिल्छ — इन्टरनेट आएपछि आफैं पठाउँछ।</p></div>' +
         (c.lastError ? '<div class="alert orange">' + esc(c.lastError) + '</div>' : '') + urlBox +
-        '<form id="f" class="card" onsubmit="return false">' + choice('mode', [{ v: 'login', icon: '🔑', label: 'लगइन' }, { v: 'register', icon: '🆕', label: 'नयाँ दर्ता' }], 'login', 'two') +
-        txtIn('phone', '📞 मोबाइल नम्बर', c.phone || '', 'inputmode="tel"') +
+        '<form id="f" class="card" onsubmit="return false">' + choice('mode', [{ v: 'login', icon: '🔑', label: 'लगइन' }, { v: 'register', icon: '🆕', label: 'नयाँ दर्ता' }, { v: 'farmer', icon: '🧑‍🌾', label: 'कृषक' }], 'login', 'two') +
+        '<div id="fm" hidden>' + selIn('fbr', '🏪 शाखा', Object.keys(MEMBR).map(k => ({ v: k, label: brName(MEMBR[k]) })), '1') + numIn('fno', '🥛 दूध नम्बर', '') + '</div><div id="phb">' + txtIn('phone', '📞 मोबाइल नम्बर', c.phone || '', 'inputmode="tel"') + '</div>' +
         '<div id="nm" hidden>' + txtIn('name', '👤 तपाईंको नाम', '') + '</div>' +
         fld('🔢 ४–६ अंकको PIN', '<input class="inp num pin" name="pin" inputmode="numeric" maxlength="6" autocomplete="off" type="password">') +
         '<div id="pin2" hidden>' + fld('🔢 PIN फेरि', '<input class="inp num pin" name="pin2" inputmode="numeric" maxlength="6" autocomplete="off" type="password">') + '</div>' +
@@ -155,9 +155,10 @@ R.cloud = () => {
         '<p class="help">पहिलो पटक दर्ता गर्ने व्यक्ति एडमिन हुन्छ। अरूले दर्ता गरेपछि एडमिनले एपमै <b>👥 प्रयोगकर्ता</b> मा गएर स्वीकृत गर्छ र तह (भूमिका) तोक्छ।</p>',
       after() {
         const f = $('#f'); const mode = () => vals(f).mode;
-        f.addEventListener('change', e => { if (e.target.name === 'mode') { const reg = mode() === 'register'; $('#nm').hidden = !reg; $('#pin2').hidden = !reg; $('#go').textContent = reg ? '✔ दर्ता गर्ने' : '✔ लगइन'; } });
+        f.addEventListener('change', e => { if (e.target.name === 'mode') { $('#fm').hidden = mode() !== 'farmer'; $('#phb').hidden = mode() === 'farmer'; const reg = mode() === 'register'; $('#nm').hidden = !reg; $('#pin2').hidden = !reg; $('#go').textContent = reg ? '✔ दर्ता गर्ने' : '✔ लगइन'; } });
         $('#go').onclick = async () => {
-          const v = vals(f); const phone = cleanDigits(v.phone), pin = cleanDigits(v.pin);
+          const v = vals(f); const far = mode() === 'farmer', phone = far ? memPhone(MEMBR[v.fbr], toNum(v.fno)) : cleanDigits(v.phone), pin = cleanDigits(v.pin);
+          if (far && !toNum(v.fno)) { toast('दूध नम्बर लेख्नुहोस्'); return; }
           if (phone.length < 7) { toast('मोबाइल नम्बर लेख्नुहोस्'); return; }
           if (pin.length < 4) { toast('४ देखि ६ अंकको PIN लेख्नुहोस्'); return; }
           const reg = mode() === 'register';

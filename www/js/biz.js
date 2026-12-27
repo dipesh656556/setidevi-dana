@@ -5,18 +5,18 @@
 // 1 owner / super admin · 2 top management · 3 department manager / supervisor · 4 operator / employee
 const LV = { admin: 1, top: 2, sup: 3, staff: 3, op: 4, br: 4, farm: 4, drv: 4 };
 const LVNAME = { 1: '👑 मालिक / एडमिन', 2: '🏢 उच्च व्यवस्थापन', 3: '👔 सुपरभाइजर / विभाग प्रमुख', 4: '👷 अपरेटर / कर्मचारी' };
-const ROLES = [{ v: 'admin', label: LVNAME[1] }, { v: 'top', label: LVNAME[2] }, { v: 'sup', label: LVNAME[3] }, { v: 'op', label: LVNAME[4] }, { v: 'br', label: '🏪 शाखा प्रमुख' }, { v: 'farm', label: '🐄 फार्म प्रमुख' }, { v: 'drv', label: '🚜 ट्र्याक्टर चालक' }];
-const roleName = r => r === 'br' ? '🏪 शाखा प्रमुख' : r === 'farm' ? '🐄 फार्म प्रमुख' : r === 'drv' ? '🚜 ट्र्याक्टर चालक' : LVNAME[LV[r] || 4];
+const ROLES = [{ v: 'admin', label: LVNAME[1] }, { v: 'top', label: LVNAME[2] }, { v: 'sup', label: LVNAME[3] }, { v: 'op', label: LVNAME[4] }, { v: 'br', label: '🏪 शाखा प्रमुख' }, { v: 'farm', label: '🐄 फार्म प्रमुख' }, { v: 'drv', label: '🚜 ट्र्याक्टर चालक' }, { v: 'bod', label: '👥 BOD सदस्य' }, { v: 'mem', label: '🧑‍🌾 कृषक' }];
+const roleName = r => r === 'br' ? '🏪 शाखा प्रमुख' : r === 'farm' ? '🐄 फार्म प्रमुख' : r === 'drv' ? '🚜 ट्र्याक्टर चालक' : r === 'bod' ? '👥 BOD सदस्य' : r === 'mem' ? '🧑‍🌾 कृषक' : LVNAME[LV[r] || 4];
 // a branch manager sees only the own branch: its things, the dana chalans it got, messages
 const isFarm = () => cloud().role === 'farm', isDrv = () => cloud().role === 'drv';
 const isBr = () => cloud().role === 'br' || isFarm();   // branch-like: sees only the own branch's things and chalans, no prices (the farm manager is a branch manager of the cow farm)
 const myBranch = () => isBr() ? cloud().dept || '' : '';
-const BR_OK = ['home', 'binv', 'mem', 'memv', 'per', 'bmove', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'chalans', 'chview', 'rep', 'reports'];
-const FARM_OK = ['cows', 'cow', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp', 'fdue', 'fmore'], DRV_OK = ['home', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'rep', 'reports'];
+const BR_OK = ['home', 'binv', 'mem', 'memv', 'per', 'pered', 'help', 'bmove', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'chalans', 'chview', 'rep', 'reports'];
+const FARM_OK = ['cows', 'cow', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp', 'fdue', 'fmore'], DRV_OK = ['help', 'home', 'inbox', 'msg', 'msgnew', 'notices', 'settings', 'cloud', 'menu', 'rep', 'reports'];
 function lvl() {
   const c = cloud(); return c.role ? LV[c.role] || 4 : 1;   // a phone that was never connected is its owner's own book
 }
-const myRole = () => isDrv() ? 'drv' : isFarm() ? 'farm' : isBr() ? 'br' : ({ 1: 'admin', 2: 'top', 3: 'sup', 4: 'op' }[lvl()]);
+const myRole = () => isMem() ? 'mem' : isBod() ? 'bod' : isDrv() ? 'drv' : isFarm() ? 'farm' : isBr() ? 'br' : ({ 1: 'admin', 2: 'top', 3: 'sup', 4: 'op' }[lvl()]);
 const myDept = () => cloud().dept || '';
 // lowest level that may open each screen (not listed = everyone)
 const ACC = {

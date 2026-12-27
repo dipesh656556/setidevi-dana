@@ -5,8 +5,16 @@ const PERKIND = { milkpay: '🥛 दूध भुक्तानी', loan: '�
 const perAll = () => live('per');
 const MN = ['', 'बैशाख', 'जेठ', 'असार', 'साउन', 'भदौ', 'असोज', 'कार्तिक', 'मंसिर', 'पुष', 'माघ', 'फागुन', 'चैत'];
 const perLabel = p => { const m = String(p).match(/^(\d+)-(\d+)-(\d+)\.\.(?:(\d+)-)?(\d+)$/); if (!m) return String(p); const a = MN[+m[2]] + ' ' + nd(+m[3]), b = (m[4] ? MN[+m[4]] + ' ' : '') + nd(+m[5]); return a + ' – ' + b; };
-const perPeriods = (kind, br) => [...new Set(perAll().filter(r => r.kind === kind && (!br || r.br === br || r.br === 'all')).map(r => r.per))].sort().reverse();
-const perRec = (kind, per, br) => perAll().find(r => r.kind === kind && r.per === per && r.br === br);
+const perPeriods = (kind, br) => kind === 'osave' ? perPeriods('msave', br) : [...new Set(perAll().filter(r => r.kind === kind && (!br || r.br === br || r.br === 'all')).map(r => r.per))].sort().reverse();
+const perRec0 = (kind, per, br) => perAll().find(r => r.kind === kind && r.per === per && r.br === br);
+// the branch manager's own corrections (pup records) sit on top of the office sheet
+const perRec = (kind, per, br) => {
+  const pu = (S.pup || []).find(x => x.id === 'pu_' + kind + '_' + per + '_' + br && !x.del);
+  if (kind === 'osave') return pu && (pu.add || []).length ? { kind, per, br, rows: pu.add } : null;
+  const r = perRec0(kind, per, br); if (!r || !pu || !pu.ed) return r;
+  const ix = kind === 'loan' ? 5 : kind === 'msave' ? 3 : -1; if (ix < 0) return r;
+  return Object.assign({}, r, { rows: r.rows.map((x, i) => { if (pu.ed[i] === undefined) return x; const y = x.slice(); y[ix] = pu.ed[i]; return y; }) });
+};
 const perName = (br, no) => { const m = memAll().find(x => x.br === br && +x.fno === +no); return m ? m.name : ''; };
 const f0 = v => (v === '' || v == null ? '' : num(Math.round(+v || 0)));
 const sumc = (rows, i) => rows.reduce((t, r) => t + (+r[i] || 0), 0);
@@ -17,10 +25,11 @@ function perTable(kind, br, per) {
   if (kind === 'loan') { const rem = r => Math.max(0, (+r[2] || 0) - Math.max(0, (+r[5] || 0) - (+r[3] || 0) - (+r[4] || 0))); return { cols: [C('दूध नं'), C('शेयर'), C('सदस्य'), C('सुरु बाँकी ऋण', 1), C('पा.प ब्याज', 1), C('यस ब्याज', 1), C('ऋण कट्टी', 1), C('कट्टी पछि बाँकी', 1)], rows: rs.map(r => [nd(r[1]), nd(r[0]), perName(br, r[1]), f0(r[2]), f0(r[3]), f0(r[4]), f0(r[5]), f0(rem(r))]), foot: [['जम्मा', '', nd(rs.length) + ' सदस्य', f0(sumc(rs, 2)), f0(sumc(rs, 3)), f0(sumc(rs, 4)), f0(sumc(rs, 5)), f0(rs.reduce((t, r) => t + rem(r), 0))]] }; }
   if (kind === 'msave') return { cols: [C('दूध नं'), C('शेयर'), C('सदस्य'), C('खाता नं'), C('रकम', 1)], rows: rs.map(r => [nd(r[0]), nd(r[1]), perName(br, r[0]), r[2], f0(r[3])]), foot: [['जम्मा', '', nd(rs.length) + ' खाता', '', f0(sumc(rs, 3))]] };
   if (kind === 'bsave') return { cols: [C('खाता नं'), C('नाम'), C('कसको दूध भुक्तानीबाट कट्टी'), C('रकम', 1)], rows: rs.map(r => [r[0], r[1], r[2], f0(r[3])]), foot: [['जम्मा', nd(rs.length) + ' खाता', '', f0(sumc(rs, 3))]] };
+  if (kind === 'osave') return { cols: [C('दूध नं'), C('सदस्य'), C('रकम', 1)], rows: rs.map(r => [nd(r[0]), perName(br, r[0]), f0(r[2])]), foot: [['जम्मा', nd(rs.length) + ' जना', f0(sumc(rs, 2))]] };
   return null;
 }
 R.per = (a, q) => {
-  const mine = myBranch(), brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), br = mine || q.b || (brs[0] || {}).id || '', kinds = Object.keys(PERKIND).filter(k => k !== 'osave'), kind = kinds.includes(q.k) ? q.k : 'milkpay';
+  const mine = myBranch(), brs = branches().filter(b => b.id !== 'main' && b.type === 'center'), br = mine || q.b || (brs[0] || {}).id || '', kinds = Object.keys(PERKIND), kind = kinds.includes(q.k) ? q.k : 'milkpay';
   const pers = perPeriods(kind, br), per = pers.includes(q.p) ? q.p : pers[0], t = per ? perTable(kind, br, per) : null;
   const spec = t ? { title: PERKIND[kind].replace(/^[^\p{L}]+/u, '') + ' — ' + brName(br), sub: perLabel(per), table: { cols: t.cols, rows: t.rows, foot: t.foot } } : null, file = 'shakha_' + kind + '_' + (per || '');
   const lnk = k => '#/per?b=' + br + '&k=' + k;
@@ -28,7 +37,7 @@ R.per = (a, q) => {
     title: '📑 शाखा हिसाब',
     html: '<div class="card ctl"><form onsubmit="return false">' + (mine ? '' : selIn('b', '🏪 शाखा', brs.map(b => ({ v: b.id, label: b.name })), br)) + (pers.length ? selIn('p', '📅 अवधि', pers.map(p => ({ v: p, label: perLabel(p) })), per) : '') + '</form></div>' +
       '<div class="chips">' + kinds.map(k => '<a class="chip' + (k === kind ? ' on' : '') + '" href="' + lnk(k) + (per ? '' : '') + '">' + PERKIND[k] + '</a>').join('') + '</div>' +
-      (t ? '<div class="acts"><button class="btn blue" id="pxl">📊 Excel</button><button class="btn blue" id="ppdf">📄 PDF</button></div>' +
+      (['loan', 'msave', 'osave'].includes(kind) && lvl() <= 3 ? '<a class="btn big green" href="#/pered?k=' + kind + '&b=' + br + '&p=' + (per || '') + '">✏️ कट्टी सुधार्ने</a>' : '') + (t ? '<div class="acts"><button class="btn blue" id="pxl">📊 Excel</button><button class="btn blue" id="ppdf">📄 PDF</button></div>' +
         '<div class="report"><table class="tbl"><thead><tr>' + t.cols.map(c => '<th' + (c.r ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + t.rows.map(r => '<tr>' + r.map((v, i) => '<td' + (t.cols[i].r ? ' class="n"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('') + t.foot.map(r => '<tr class="tot">' + r.map((v, i) => '<td' + (t.cols[i].r ? ' class="n"' : '') + '><b>' + esc(v) + '</b></td>').join('') + '</tr>').join('') + '</tbody></table></div>'
         + (kind === 'loan' ? '<p class="muted">कट्टी पछि बाँकी = सुरु बाँकी ऋण − (ऋण कट्टी − ब्याज)। अन्तिम हिसाब FINMAN अनुसार।</p>' : '')
         : '<div class="card">यो शाखा / किसिमको हिसाब अहिले आएको छैन।</div>') +
@@ -55,10 +64,10 @@ R.perall = (a, q) => {
     title: '📊 सबै शाखाको सारांश',
     html: '<div class="card ctl"><form onsubmit="return false">' + selIn('p', '📅 दूध भुक्तानी अवधि', allp.map(p => ({ v: p, label: perLabel(p) })), per) + '</form></div>' +
       '<div class="kpis">' + kpi('दूध भुक्तानी (रु.)', f0(T[7]), perLabel(per), '#/perall') + kpi('ऋण / बचत कट्टी', f0(T[5] + T[4]), 'ऋण ' + f0(T[5]) + ' · बचत ' + f0(T[4]), '#/perall') + kpi('बाँकी ऋण (रु.)', f0(T[11]), lp ? perLabel(lp) + ' पछि' : '', '#/perall', 'warn') + kpi('बाल बचत कट्टी गर्नुपर्ने', f0(bs), bp ? perLabel(bp) : '', '#/per?k=bsave') + '</div>' +
-      '<div class="acts"><button class="btn blue" id="pxl">📊 Excel</button><button class="btn blue" id="ppdf">📄 PDF</button><a class="btn grey" href="#/per">📑 शाखा अनुसार हेर्ने</a></div>' +
+      '<div class="acts"><button class="btn blue" id="pxl">📊 Excel</button><button class="btn blue" id="ppdf">📄 PDF</button><a class="btn grey" href="#/per">📑 शाखा अनुसार हेर्ने</a><button class="btn green" id="bodp">📤 BOD लाई पठाउने</button></div>' +
       '<div class="report"><table class="tbl"><thead><tr>' + cols.map(c => '<th' + (c.r ? ' class="n"' : '') + '>' + esc(c.h) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map((v, i) => '<td' + (cols[i].r ? ' class="n"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('') + '<tr class="tot">' + foot[0].map((v, i) => '<td' + (cols[i].r ? ' class="n"' : '') + '><b>' + esc(v) + '</b></td>').join('') + '</tr></tbody></table></div>' +
       '<p class="muted">ऋणको हिसाब छुट्टै अवधिको (' + esc(lp ? perLabel(lp) : '—') + ') फाइलबाट हो। कट्टी पछि बाँकी = सुरु बाँकी − (असुली − ब्याज)।</p>',
-    after() { const f = document.querySelector('.ctl form'); f.elements.p.onchange = () => go('#/perall?p=' + f.elements.p.value); $('#pxl').onclick = () => exportXlsx(spec, file); $('#ppdf').onclick = () => exportPdf(spec, file); },
+    after() { const f = document.querySelector('.ctl form'); f.elements.p.onchange = () => go('#/perall?p=' + f.elements.p.value); $('#pxl').onclick = () => exportXlsx(spec, file); $('#ppdf').onclick = () => exportPdf(spec, file); $('#bodp').onclick = () => { bodPublish(); toast('✔ BOD रिपोर्ट तयार भयो'); cloudSync(true); }; },
   };
 };
 // owner: read the period file (milk payment / loan / savings sheets) made from the office Excel files

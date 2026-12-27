@@ -1,6 +1,6 @@
 {
-  "name": "सेतीदेवी दाना व्यवस्थापन",
-  "short_name": "Setidevi Dana",
+  "name": "SMPC for all",
+  "short_name": "SMPC for all",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
