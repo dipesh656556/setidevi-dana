@@ -346,9 +346,9 @@ function ssnImport(m) {
   const rec = Object.assign({}, old, { id: 'ssnd', at: m.at, rate: m.rate, me: m.me, ee: m.ee, ses: Object.assign({}, old.ses || {}, m.ses), live: m.live || [] });
   putRec('ssn', rec); persist(); return Object.keys(m.ses).length;
 }
-const ssCalc = (r, rate, me, ee, rate0) => {
-  const sL = r[0] + r[2] - r[4], sF = r[1] + r[3] - r[5], sx = r[9] - sF * rate0;   // sales extra (morning/evening split of the sales is not in the report, so it is kept as imported)
-  const sAmt = sF * rate + sx, fAmt = r[8] * rate + r[6] * me + r[7] * ee;
+const ssCalc = (r, rate, me, ee) => {
+  const sL = r[0] + r[2] - r[4], sF = r[1] + r[3] - r[5];   // sales total = own sale + chalan out − chalan in
+  const sAmt = sF * rate + r[6] * me + r[7] * ee, fAmt = r[8] * rate + r[6] * me + r[7] * ee;   // the sales extra uses the purchased (farmer) morning / evening litres
   return { sL, sF, sAmt, fAmt, diff: sAmt - fAmt, fL: r[6] + r[7] };
 };
 R.sess = (a, q) => {
@@ -357,14 +357,14 @@ R.sess = (a, q) => {
   if (!d) return { title: '🧮 Session हिसाब', html: '<div class="card">अहिले डाटा छैन। कार्यालयबाट पठाइएको <b>Dairy_session_hisab.json</b> ☁️ अनलाइन पेजको import बाट हाल्नुहोस्।</div>' };
   const keys = Object.keys(d.ses).sort((x, y) => MEMMON.indexOf(+x.split('-')[0]) - MEMMON.indexOf(+y.split('-')[0]) || x.localeCompare(y)), key = keys.includes(q.k) ? q.k : keys[keys.length - 1];
   const rate = +q.r || d.rate || 14.4, me = q.me !== undefined && q.me !== '' ? +q.me : d.me, ee = q.ee !== undefined && q.ee !== '' ? +q.ee : d.ee;
-  const [mo, se] = key.split('-').map(Number), rows = d.ses[key], adj = (ad.adj || {})[key] || {}, mg = ad.mgr || {};
+  const rows = d.ses[key], adj = (ad.adj || {})[key] || {}, mg = ad.mgr || {};
   const live1 = (d.live || []).includes(key), lab = k => { const [m, s] = k.split('-'); return monName(+m) + ' ' + (s === '1' ? '१–१५' : '१६–अन्त्य'); };
-  const C = rows.map(r => ssCalc(r, rate, me, ee, d.rate));
+  const C = rows.map((r, i) => { const c = ssCalc(r, rate, me, ee), x = adj[i] || [0, 0]; c.adjS = c.sAmt + (+x[0] || 0) - (+x[1] || 0); c.net = c.adjS - c.fAmt; return c; });
   const mgrPay = i => { const g = mg[i] || [0, 0, 0], x = adj[i] || [0, 0, '', 0]; return C[i].fL * (+g[1] || 0) + (rows[i][8]) * (+g[0] || 0) + (+x[3] || 0) * (+g[2] || 0) / 100; };
   const ctl = '<div class="card ctl"><form onsubmit="return false"><div class="chips">' + keys.map(k => '<a class="chip ' + (k === key ? 'on' : '') + '" href="#/sess?k=' + k + '">' + esc(lab(k)) + '</a>').join('') + '</div>' +
     '<div class="row2">' + numIn('r', 'दर / फ्याट युनिट', rate) + numIn('me', 'बिहान थप (रु./लि.)', me) + '</div><div class="row2">' + numIn('ee', 'साँझ थप (रु./लि.)', ee) + '</div></form></div>';
-  const row = i => { const c = C[i], r = rows[i], x = adj[i] || [0, 0, '', 0], g = mg[i] || [0, 0, 0], net = c.diff + (+x[0] || 0) - (+x[1] || 0), mp = mgrPay(i);
-    return '<tr><td><b>' + esc(SS_BR[i]) + '</b></td><td class="n">' + f0(c.sL) + '</td><td class="n">' + f2(c.sF) + '</td><td class="n">' + f0(c.fL) + '</td><td class="n">' + f2(r[8]) + '</td><td class="n">' + f0(c.sAmt) + '</td><td class="n">' + f0(c.fAmt) + '</td><td class="n" style="color:' + (c.diff < 0 ? '#c0392b' : '#1b7f3b') + '">' + f0(c.diff) + '</td><td class="n"><b style="color:' + (net < 0 ? '#c0392b' : '#1b7f3b') + '">' + f0(net) + '</b></td></tr>'; };
+  const row = i => { const c = C[i], r = rows[i], net = c.net;
+    return '<tr><td><b>' + esc(SS_BR[i]) + '</b></td><td class="n">' + f0(c.sL) + '</td><td class="n">' + f2(c.sF) + '</td><td class="n">' + f0(c.fL) + '</td><td class="n">' + f2(r[8]) + '</td><td class="n">' + f0(c.sAmt) + '</td><td class="n">' + (c.adjS !== c.sAmt ? f0(c.adjS - c.sAmt) : '—') + '</td><td class="n">' + f0(c.fAmt) + '</td><td class="n"><b style="color:' + (net < 0 ? '#c0392b' : '#1b7f3b') + '">' + f0(net) + '</b></td></tr>'; };
   const tot = (f) => rows.reduce((t, r, i) => t + f(i), 0);
   const adjRow = i => { const x = adj[i] || [0, 0, '', 0], g = mg[i] || [0, 0, 0];
     return '<tr><td><b>' + esc(SS_BR[i]) + '</b></td><td><input class="inp num" style="width:80px" inputmode="decimal" data-a="' + i + '" data-f="0" value="' + (x[0] || '') + '" placeholder="थप +"></td><td><input class="inp num" style="width:80px" inputmode="decimal" data-a="' + i + '" data-f="1" value="' + (x[1] || '') + '" placeholder="घट −"></td><td><input class="inp" style="width:130px" data-a="' + i + '" data-f="2" value="' + esc(x[2] || '') + '" placeholder="कारण"></td><td><input class="inp num" style="width:90px" inputmode="decimal" data-a="' + i + '" data-f="3" value="' + (x[3] || '') + '" placeholder="कृषकबाट सङ्कलन"></td></tr>'; };
@@ -373,10 +373,10 @@ R.sess = (a, q) => {
     title: '🧮 Session हिसाब',
     html: ctl + (live1 ? '<div class="alert orange">⚠️ यो session अझै चलिरहेको वा बिक्री प्रविष्टि अधुरो छ — फरक रकम अन्तिम होइन।</div>' : '') +
       '<div class="card"><b>' + esc(lab(key)) + ' · २०८३</b><small> — Dairy co. "Milk Session" रिपोर्टको प्रतिलिपि (अन्तिम अपडेट: ' + esc(nd(String(d.at || '').replace(/-/g, '/'))) + ')</small></div>' +
-      '<div class="report"><table class="tbl"><thead><tr><th>शाखा</th><th class="n">बिक्री लि.<br><small>(+चलान आउट −इन)</small></th><th class="n">बिक्री फ्याट युनिट</th><th class="n">कृषक लि.</th><th class="n">कृषक फ्याट युनिट</th><th class="n">बिक्री रकम</th><th class="n">कृषक रकम</th><th class="n">फरक</th><th class="n">समायोजित फरक</th></tr></thead><tbody>' + rows.map((r, i) => row(i)).join('') +
-      '<tr><td><b>जम्मा</b></td><td class="n">' + f0(tot(i => C[i].sL)) + '</td><td class="n">' + f2(tot(i => C[i].sF)) + '</td><td class="n">' + f0(tot(i => C[i].fL)) + '</td><td class="n">' + f2(tot(i => rows[i][8])) + '</td><td class="n">' + f0(tot(i => C[i].sAmt)) + '</td><td class="n">' + f0(tot(i => C[i].fAmt)) + '</td><td class="n"><b>' + f0(tot(i => C[i].diff)) + '</b></td><td class="n"><b>' + f0(tot(i => C[i].diff + (+(adj[i] || [])[0] || 0) - (+(adj[i] || [])[1] || 0))) + '</b></td></tr></tbody></table></div>' +
-      '<p class="help"><b>सूत्र (Dairy co. जस्तै):</b> कृषक रकम = फ्याट युनिट × दर + बिहान लि. × बिहान थप + साँझ लि. × साँझ थप। बिक्री रकम = बिक्री फ्याट युनिट × दर + बिक्रीको थप (रिपोर्टबाट)। फरक = बिक्री रकम − कृषक रकम (<span style="color:#1b7f3b">हरियो</span> = शाखामा बचत, <span style="color:#c0392b">रातो</span> = कमी)। समायोजित फरक = फरक + थप − घट।</p>' +
-      '<h3>➕➖ शाखा अनुसार थप / घट रकम <small>' + esc(lab(key)) + '</small></h3><div class="report"><table class="tbl"><thead><tr><th>शाखा</th><th>थप (+)</th><th>घट (−)</th><th>कारण</th><th>कृषकबाट सङ्कलन</th></tr></thead><tbody>' + rows.slice(0, 8).map((r, i) => adjRow(i)).join('') + '</tbody></table></div>' +
+      '<div class="report"><table class="tbl"><thead><tr><th>शाखा</th><th class="n">बिक्री लि.<br><small>(+चलान आउट −इन)</small></th><th class="n">बिक्री फ्याट युनिट</th><th class="n">कृषक लि.</th><th class="n">कृषक फ्याट युनिट</th><th class="n">बिक्री रकम</th><th class="n">थप(+)/घट(−)</th><th class="n">कृषक रकम (खरिद)</th><th class="n">शाखाले पाउनुपर्ने (बाँकी)</th></tr></thead><tbody>' + rows.map((r, i) => row(i)).join('') +
+      '<tr><td><b>जम्मा</b></td><td class="n">' + f0(tot(i => C[i].sL)) + '</td><td class="n">' + f2(tot(i => C[i].sF)) + '</td><td class="n">' + f0(tot(i => C[i].fL)) + '</td><td class="n">' + f2(tot(i => rows[i][8])) + '</td><td class="n">' + f0(tot(i => C[i].sAmt)) + '</td><td class="n">' + f0(tot(i => C[i].adjS - C[i].sAmt)) + '</td><td class="n">' + f0(tot(i => C[i].fAmt)) + '</td><td class="n"><b>' + f0(tot(i => C[i].net)) + '</b></td></tr></tbody></table></div>' +
+      '<p class="help"><b>सूत्र (Dairy co. जस्तै):</b> कृषक रकम = फ्याट युनिट × दर + बिहान लि. × बिहान थप + साँझ लि. × साँझ थप। बिक्री रकम = बिक्री फ्याट युनिट × दर + (खरिदको बिहान लि. × बिहान थप + साँझ लि. × साँझ थप); बिक्री = आफ्नो बिक्री + चलान आउट − चलान इन। थप (+) / घट (−) बिक्री रकममा लाग्छ र शाखाले पाउनुपर्ने बाँकी = समायोजित बिक्री रकम − कृषक रकम (<span style="color:#1b7f3b">हरियो</span> = शाखाले पाउने, <span style="color:#c0392b">रातो</span> = कमी)।</p>' +
+      '<h3>➕➖ बिक्री रकममा थप / घट <small>' + esc(lab(key)) + '</small></h3><div class="report"><table class="tbl"><thead><tr><th>शाखा</th><th>थप (+)</th><th>घट (−)</th><th>कारण</th><th>कृषकबाट सङ्कलन</th></tr></thead><tbody>' + rows.slice(0, 8).map((r, i) => adjRow(i)).join('') + '</tbody></table></div>' +
       '<button class="btn green" id="sv">💾 थप / घट सुरक्षित गर्ने</button>' +
       '<h3>👤 शाखा सञ्चालकको पारिश्रमिक <small>(दर सेटिङ — सबै session मा लागू)</small></h3><div class="report"><table class="tbl"><thead><tr><th>शाखा</th><th>रु./फ्याट युनिट</th><th>रु./लिटर</th><th>% सङ्कलनको</th><th class="n">यस session को पारिश्रमिक</th></tr></thead><tbody>' + rows.slice(0, 8).map((r, i) => mgRow(i)).join('') + '<tr><td colspan="4"><b>जम्मा</b></td><td class="n"><b>' + f0(tot(i => i < 8 ? mgrPay(i) : 0)) + '</b></td></tr></tbody></table></div>' +
       '<button class="btn green" id="sm">💾 पारिश्रमिक दर सुरक्षित गर्ने</button><p class="help">पारिश्रमिक = कृषक फ्याट युनिट × दर + कृषक लिटर × दर + (कृषकबाट सङ्कलन × %)। दरहरू तपाईंले तोक्नुहोस्; खाली = ०।</p>',

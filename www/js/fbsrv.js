@@ -44,6 +44,7 @@ function fbAudience(col, r) {
     case 'fv': return ['top', 'u:' + (r.ph || '')];
     case 'bodr': return ['top', 'r:bod'];
     case 'mchk': case 'ssn': return ['top'];
+    case 'ctx': case 'cdy': return ['top', u];
     case 'pup': return ['top', 'm', 'b:' + r.br];
     case 'per': return r.br === 'all' ? ['top'] : ['top', 'm', 'b:' + r.br];
     case 'bmoves': return ['top', 'm', 'farm', 'b:' + r.branch].concat(r.to ? ['b:' + r.to] : []);
@@ -148,7 +149,7 @@ async function fbUsers() {
   try { return { ok: true, users: (await FBI.allUsers()).map(fbUserRow) }; } catch (e) { if (fbDenied(e)) return { ok: false, error: 'denied' }; throw e; }
 }
 async function fbSetUser(req) {
-  const ph = cleanDigits(req.target), nm = String(req.name || '').trim(), role = ['admin', 'top', 'sup', 'staff', 'op', 'br', 'farm', 'drv', 'bod', 'mem'].includes(req.role) ? req.role : 'op';
+  const ph = cleanDigits(req.target), nm = String(req.name || '').trim(), role = ['admin', 'top', 'sup', 'staff', 'op', 'br', 'farm', 'drv', 'bod', 'mem', 'cnt'].includes(req.role) ? req.role : 'op';
   let ex = null; try { ex = await FBI.get('users', ph); } catch (e) { if (fbDenied(e)) return { ok: false, error: 'denied' }; throw e; }
   try {
     if (!ex) {                                           // new account made by the owner

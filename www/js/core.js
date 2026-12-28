@@ -9,7 +9,7 @@ const COLS = ['items', 'parties', 'purchases', 'chalans', 'payments', 'adjusts',
 const NEW_COLS = ['machines', 'units', 'xcats', 'prods', 'expenses', 'reports', 'comments', 'msgs', 'acks', 'audits'];
 const NEW3 = ['bitems', 'bmoves'];               // branch furniture / tools / supplies and their movements
 const NEW4 = ['cows', 'fmilk', 'fmsale', 'ftreat', 'fbreed', 'fvacc', 'ffeed', 'fexp', 'vehs', 'vtrips', 'vfuel', 'vserv', 'vexp'];   // cow farm + tractor records
-const NEW5 = ['mem', 'msal', 'per', 'fv', 'pup', 'bodr', 'dsale', 'psub', 'nreq', 'mchk', 'ssn'];   // farmers + their milk (copied from Dairy co.)
+const NEW5 = ['mem', 'msal', 'per', 'fv', 'pup', 'bodr', 'dsale', 'psub', 'nreq', 'mchk', 'ssn', 'ctx', 'cdy'];   // farmers + their milk (copied from Dairy co.)
 NEW_COLS.forEach(c => COLS.push(c)); NEW5.forEach(c => { COLS.push(c); NEW_COLS.push(c); }); NEW3.forEach(c => { COLS.push(c); NEW_COLS.push(c); }); NEW4.forEach(c => { COLS.push(c); NEW_COLS.push(c); });
 // business records that go through: draft → submitted → review → approved
 const TX = ['purchases', 'chalans', 'payments', 'adjusts', 'staffpay', 'prods', 'expenses', 'reports'];

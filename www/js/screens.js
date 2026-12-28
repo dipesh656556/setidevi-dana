@@ -11,7 +11,7 @@ function render() {
   let [route, arg, q] = parseHash();
   closeModal();
   if (cloud().locked && !isDemo()) route = 'cloud';                       // signed out: nothing is shown until login
-  if (!R[route] || (isMem() ? !MEM_OK.includes(route) : isBod() ? !BOD_OK.includes(route) : isDrv() ? !DRV_OK.includes(route) : isBr() ? !(BR_OK.includes(route) || (isFarm() && FARM_OK.includes(route))) : lvl() > (ACC[route] || 4))) route = 'home';
+  if (!R[route] || (isCnt() ? !CNT_OK.includes(route) : isMem() ? !MEM_OK.includes(route) : isBod() ? !BOD_OK.includes(route) : isDrv() ? !DRV_OK.includes(route) : isBr() ? !(BR_OK.includes(route) || (isFarm() && FARM_OK.includes(route))) : lvl() > (ACC[route] || 4))) route = 'home';
   const fn = R[route];
   let v; try { v = fn(arg, q); } catch (e) { console.error(e); v = { title: 'त्रुटि', html: '<div class="alert red">' + esc(e.message) + '</div>' }; }
   document.body.classList.toggle('big', !!S.settings.big);
