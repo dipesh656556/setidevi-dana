@@ -32,7 +32,7 @@ const cntTypeOf = e => CNT_TYPES.find(t => t.v === e.type) || (e.tl ? mkCust({ v
 const cntMine = () => cloud().phone;
 const cntAll = () => live('ctx'), cntDays = () => live('cdy');
 const cntBk = ph => { const r = live('cdy').find(x => x.id === 'cbank_' + ph) || {}; return { names: [0, 1, 2, 3, 4].map(i => (r.names || [])[i] || 'बैंक खाता ' + nd(i + 1)), open: [0, 1, 2, 3, 4].map(i => +((r.open || [])[i]) || 0), set: !!r.id }; };
-const cntBkBal = (ph, upto) => { const b = cntBk(ph), bal = b.open.slice(); cntAll().filter(e => e.ph === ph && (!upto || e.date <= upto)).forEach(e => { const t = cntTypeOf(e); if (t.bank === 1 && t.bfx) bal[e.bk] += t.bfx * e.amt; if (t.v === 'btr') { bal[e.bk] -= e.amt; bal[e.bk2] += e.amt; } }); return { names: b.names, open: b.open, bal, set: b.set }; };
+const cntBkBal = (ph, upto) => { const b = cntBk(ph), bal = b.open.slice(); cntAll().filter(e => e.ph === ph && (!upto || e.date <= upto)).forEach(e => { const t = cntTypeOf(e); if (t.bank === 1 && t.bfx) bal[e.bk] += t.bfx * e.amt; else if (e.mode === 'bank' && !t.bank) bal[e.bk] += t.d * e.amt; if (t.v === 'btr') { bal[e.bk] -= e.amt; bal[e.bk2] += e.amt; } }); return { names: b.names, open: b.open, bal, set: b.set }; };
 const denSum = o => DEN.reduce((t, k) => t + k * (+((o || {})[k]) || 0), 0);
 const denAdd = (a, b, sign) => { const o = Object.assign({}, a); DEN.forEach(k => { o[k] = (+o[k] || 0) + sign * (+((b || {})[k]) || 0); }); return o; };
 // the cash position of one counter user on one day: opening (= last close, or the first-day opening), receipts, payments, notes in hand
@@ -40,7 +40,7 @@ function cntPos(ph, date) {
   const days = cntDays().filter(x => x.ph === ph && x.date < date && x.counted).sort((a, b) => a.date < b.date ? 1 : -1);
   const opn = days[0] ? days[0].counted : ((cntDays().find(x => x.ph === ph && x.date === date) || {}).open || {});
   const es = cntAll().filter(e => e.ph === ph && e.date === date); let den = Object.assign({}, opn), rin = 0, rout = 0;
-  es.forEach(e => { const t = cntTypeOf(e); if (t.nc) return; if (t.d > 0) { rin += e.amt; den = denAdd(den, e.den, 1); } else { rout += e.amt; den = denAdd(den, e.den, -1); } });
+  es.forEach(e => { const t = cntTypeOf(e); if (t.nc || e.mode === 'bank') return; if (t.d > 0) { rin += e.amt; den = denAdd(den, e.den, 1); } else { rout += e.amt; den = denAdd(den, e.den, -1); } });
   return { opn, open: denSum(opn), rin, rout, den, exp: denSum(opn) + rin - rout, es, fromPrev: !!days[0] };
 }
 const cntDen = (name, val) => '<div class="report"><table class="tbl"><thead><tr><th>नोट</th><th class="n">सङ्ख्या</th><th class="n">रकम</th></tr></thead><tbody>' + DEN.map(k => '<tr><td>रु. ' + nd(k) + '</td><td class="n"><input class="inp num" style="width:70px" inputmode="numeric" data-d="' + k + '" data-n="' + name + '" value="' + ((val || {})[k] || '') + '"></td><td class="n" data-ds="' + name + k + '">०</td></tr>').join('') + '<tr><td><b>जम्मा</b></td><td></td><td class="n"><b data-dt="' + name + '">०</b></td></tr></tbody></table></div>';
@@ -55,10 +55,10 @@ R.cnt = (a, q) => {
   const kp = '<div class="kpis">' + kpi('सुरु नगद', num(pos.open), '', '#/cnt') + kpi('आम्दानी (प्राप्त)', num(pos.rin), '', '#/cnt') + kpi('भुक्तानी (दिएको)', num(pos.rout), '', '#/cnt') + kpi('हालको नगद', num(pos.exp), '', '#/cnt', 'big') + '</div>';
   const bkT = '<h3>🏛️ बैंक खाताहरू (५)</h3><div class="report"><table class="tbl"><thead><tr><th>खाता</th><th class="n">सुरु रकम</th><th class="n">हालको बाँकी</th></tr></thead><tbody>' + bk.names.map((n, i) => '<tr><td>' + esc(n) + '</td><td class="n">' + num(bk.open[i]) + '</td><td class="n"><b>' + num(bk.bal[i]) + '</b></td></tr>').join('') + '</tbody></table></div><details class="card"' + (bk.set ? '' : ' open') + '><summary><b>⚙️ बैंक खाताको नाम र सुरु रकम राख्ने / सच्याउने</b></summary><form id="bkf" onsubmit="return false">' + bk.names.map((n, i) => '<div class="row2">' + txtIn('bn' + i, 'खाता ' + nd(i + 1) + ' को नाम', bk.set ? n : '') + numIn('bo' + i, 'सुरु रकम (रु.)', bk.open[i] || '') + '</div>').join('') + '<button class="btn green" id="bks">💾 बैंक विवरण राख्ने</button></form></details>';
   const denT = '<h3>💵 हातमा भएका नोट</h3><div class="report"><table class="tbl"><thead><tr><th>नोट</th><th class="n">सङ्ख्या</th><th class="n">रकम</th></tr></thead><tbody>' + DEN.map(k => '<tr><td>रु. ' + nd(k) + '</td><td class="n" style="' + ((pos.den[k] || 0) < 0 ? 'color:#c0392b' : '') + '">' + nd(pos.den[k] || 0) + '</td><td class="n">' + num((pos.den[k] || 0) * k) + '</td></tr>').join('') + '<tr><td><b>जम्मा</b></td><td></td><td class="n"><b>' + num(denSum(pos.den)) + '</b></td></tr></tbody></table></div>';
-  const list = pos.es.length ? '<h3>🧾 आजका प्रविष्टि</h3><div class="report"><table class="tbl"><thead><tr><th>#</th><th>किसिम</th><th>खाता / नाम</th><th class="n">रकम</th><th></th></tr></thead><tbody>' + pos.es.map((e, i) => { const t = cntTypeOf(e); return '<tr><td>' + nd(i + 1) + '</td><td>' + esc(t.l) + (t.bank ? '<br><small>' + esc(bkn(e)) + (t.bank === 2 ? ' → ' + esc(bkn(e, 2)) : '') + '</small>' : '') + (t.split ? '<br><small>सावाँ ' + num(e.sawa || 0) + ' · ब्याज ' + num(e.byaj || 0) + '</small>' : '') + '</td><td>' + esc(e.acct || '') + '<br><small>' + esc(e.name || '') + '</small></td><td class="n" style="color:' + (t.d > 0 ? '#1b7f3b' : '#c0392b') + '">' + (t.nc ? '' : (t.d > 0 ? '+' : '−')) + num(e.amt) + (t.nc ? '<br><small>नगद फरक छैन</small>' : '') + '</td><td>' + (closed ? '' : '<button class="btn grey xdel" data-id="' + esc(e.id) + '">✖</button>') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '';
+  const list = pos.es.length ? '<h3>🧾 आजका प्रविष्टि</h3><div class="report"><table class="tbl"><thead><tr><th>#</th><th>किसिम</th><th>खाता / नाम</th><th class="n">रकम</th><th></th></tr></thead><tbody>' + pos.es.map((e, i) => { const t = cntTypeOf(e); return '<tr><td>' + nd(i + 1) + '</td><td>' + esc(t.l) + ((t.bank || e.mode === 'bank') ? '<br><small>' + esc(bkn(e)) + (t.bank === 2 ? ' → ' + esc(bkn(e, 2)) : '') + '</small>' : '') + (t.split ? '<br><small>सावाँ ' + num(e.sawa || 0) + ' · ब्याज ' + num(e.byaj || 0) + '</small>' : '') + '</td><td>' + esc(e.acct || '') + '<br><small>' + esc(e.name || '') + '</small></td><td class="n" style="color:' + (t.d > 0 ? '#1b7f3b' : '#c0392b') + '">' + (t.d ? (t.d > 0 ? '+' : '−') : '') + num(e.amt) + ((t.nc || e.mode === 'bank') ? '<br><small>नगद फरक छैन</small>' : '') + '</td><td>' + (closed ? '' : '<button class="btn grey xdel" data-id="' + esc(e.id) + '">✖</button>') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '';
   const openBox = needOpen ? '<div class="card"><b>🌅 पहिलो दिन — सुरु नगद (नोट अनुसार)</b><small> — अघिल्लो दिनको बन्द नगदबाट आफैं आउँछ; पहिलोपटक मात्र भर्नुहोस्।</small>' + cntDen('op') + '<button class="btn green" id="opsv">💾 सुरु नगद राख्ने</button></div>' : '';
   const form = closed ? '<div class="alert green">✔ आजको हिसाब बन्द गरी पठाइसकिएको छ (' + esc(String(dy.at || '').slice(0, 16).replace('T', ' ')) + ')। अर्को दिन नयाँ प्रविष्टि गर्न मिल्छ।</div>' :
-    '<div class="card"><form id="cf" onsubmit="return false"><h3>➕ नयाँ प्रविष्टि</h3>' + selIn('type', 'किसिम', types, 'sdep') + '<div class="row2">' + txtIn('acct', 'खाता नं. / दूध नं.', '') + txtIn('name', 'नाम', '') + '</div>' +
+    '<div class="card"><form id="cf" onsubmit="return false"><h3>➕ नयाँ प्रविष्टि</h3>' + selIn('type', 'किसिम', types, 'sdep') + '<div id="modebox">' + selIn('mode', 'भुक्तानी माध्यम (नगद कि बैंक?)', [{ v: 'cash', label: '💵 नगद' }, { v: 'bank', label: '🏛️ बैंक' }], 'cash') + '</div>' + '<div class="row2">' + txtIn('acct', 'खाता नं. / दूध नं.', '') + txtIn('name', 'नाम', '') + '</div>' +
     '<div id="newt" class="card" style="display:none;background:#fffbe6"><b>➕ नयाँ किसिम</b>' + txtIn('tn', 'किसिमको नाम (जस्तै: बीमा प्रिमियम)', '') + selIn('td', 'नगद आउँछ कि जान्छ?', [{ v: '1', label: '⬇️ नगद आउँछ (प्राप्त)' }, { v: '-1', label: '⬆️ नगद जान्छ (भुक्तानी)' }], '1') + txtIn('ta', 'जर्नलमा खाताको नाम (जस्तै: बीमा खर्च)', '') + '<button class="btn green" type="button" id="tsv">💾 किसिम राख्ने</button> <button class="btn grey" type="button" id="tcx">रद्द</button></div><div id="bkbox" style="display:none">' + selIn('bk', 'बैंक खाता', bkOpts, '0') + '<div id="bk2box">' + selIn('bk2', 'यो खाताबाट सारेर पठाउने → प्राप्त गर्ने खाता', bkOpts, '1') + '</div></div><div id="amtbox">' + numIn('amt', 'रकम (रु.)', '') + '</div><div id="splbox" style="display:none"><div class="row2">' + numIn('sawa', 'सावाँ', '') + numIn('byaj', 'ब्याज', '') + '</div><div class="muted">जम्मा = सावाँ + ब्याज: <b id="spt">०</b></div></div>' + txtIn('note', 'कैफियत', '') +
     '<div id="denbox"><h4 id="denh">नोट विवरण (नोट गन्ती)</h4>' + cntDen('en') + '</div>' + '<div class="alert orange" id="dmsg" style="display:none"></div><button class="btn big green" id="sv">💾 प्रविष्टि सुरक्षित गर्ने</button></form></div>';
   const closeBox = closed ? '' : '<div class="card"><h3>🔒 दिन बन्द र माथिल्लो तहलाई रिपोर्ट</h3><p class="help">दराजमा भएको नगद नोट अनुसार गनेर भर्नुहोस्। अपेक्षित नगद: <b>' + num(pos.exp) + '</b>। फरक भए कारण लेख्नुहोस्।</p>' + cntDen('cl') + '<div class="muted">फरक (गन्ती − अपेक्षित): <b id="cdf">०</b></div>' + txtIn('cnote', 'फरक भए कारण / कैफियत', '') + '<button class="btn big blue" id="cls">📤 दिन बन्द गरी पठाउने</button></div>';
@@ -69,8 +69,9 @@ R.cnt = (a, q) => {
       if (closed) return;
       const f = document.getElementById('cf'), tsel = f.elements.type;
       const tot = () => { const t = cntType(tsel.value); return t.split ? (+toNum(f.elements.sawa.value) || 0) + (+toNum(f.elements.byaj.value) || 0) : +toNum(f.elements.amt.value) || 0; };
-      const chk = () => { const tt = cntType(tsel.value); if (tt.nc) { $('#dmsg').style.display = 'none'; return; } const am = tot(), dt = denSum(cntRead('en')), m = $('#dmsg'); if (am && dt !== am) { m.style.display = ''; m.textContent = 'नोट जम्मा ' + num(dt) + ' ≠ रकम ' + num(am) + ' (फरक ' + num(dt - am) + ')'; } else m.style.display = 'none'; $('#spt').textContent = num((+toNum(f.elements.sawa.value) || 0) + (+toNum(f.elements.byaj.value) || 0)); };
-      const sync = () => { const tb = cntType(tsel.value); $('#bkbox').style.display = tb.bank ? '' : 'none'; $('#bk2box').style.display = tb.bank === 2 ? '' : 'none'; $('#denbox').style.display = tb.nc ? 'none' : ''; $('#newt').style.display = tsel.value === '__new' ? '' : 'none'; const t = cntType(tsel.value); $('#splbox').style.display = t.split ? '' : 'none'; $('#amtbox').style.display = t.split ? 'none' : ''; $('#denh').textContent = t.d > 0 ? 'नोट विवरण — प्राप्त भएको नोट' : 'नोट विवरण — दिएको नोट'; chk(); };
+      const isBk = () => { const tt = cntType(tsel.value); return !tt.bank && f.elements.mode.value === 'bank'; };
+      const chk = () => { const tt = cntType(tsel.value); if (tt.nc || isBk()) { $('#dmsg').style.display = 'none'; return; } const am = tot(), dt = denSum(cntRead('en')), m = $('#dmsg'); if (am && dt !== am) { m.style.display = ''; m.textContent = 'नोट जम्मा ' + num(dt) + ' ≠ रकम ' + num(am) + ' (फरक ' + num(dt - am) + ')'; } else m.style.display = 'none'; $('#spt').textContent = num((+toNum(f.elements.sawa.value) || 0) + (+toNum(f.elements.byaj.value) || 0)); };
+      const sync = () => { const tb = cntType(tsel.value), mb = isBk(); $('#modebox').style.display = tb.bank ? 'none' : ''; $('#bkbox').style.display = (tb.bank || mb) ? '' : 'none'; $('#bk2box').style.display = tb.bank === 2 ? '' : 'none'; $('#denbox').style.display = (tb.nc || mb) ? 'none' : ''; $('#newt').style.display = tsel.value === '__new' ? '' : 'none'; const t = cntType(tsel.value); $('#splbox').style.display = t.split ? '' : 'none'; $('#amtbox').style.display = t.split ? 'none' : ''; $('#denh').textContent = t.d > 0 ? 'नोट विवरण — प्राप्त भएको नोट' : 'नोट विवरण — दिएको नोट'; chk(); };
       $('#tcx').onclick = () => { tsel.value = 'sdep'; sync(); };
       $('#tsv').onclick = () => {
         const v = vals(f), nm = String(v.tn).trim(), ac = String(v.ta).trim() || nm; if (!nm) { toast('किसिमको नाम लेख्नुहोस्'); return; }
@@ -78,21 +79,23 @@ R.cnt = (a, q) => {
         const id = 'ctyp_' + ph, old = (cntDays().find(x => x.id === id) || {}).list || [], nt = { v: 'c' + uid(), l: '🔹 ' + nm, d: +v.td < 0 ? -1 : 1, ac };
         putRec('cdy', { id, ph, list: old.concat([nt]) }); persist(); cloudSync(); toast('✔ किसिम थपियो'); render();
       };
-      tsel.onchange = sync; ['amt', 'sawa', 'byaj'].forEach(n => { f.elements[n].oninput = chk; }); cntBind('en', chk); sync();
+      tsel.onchange = sync; f.elements.mode.onchange = sync; ['amt', 'sawa', 'byaj'].forEach(n => { f.elements[n].oninput = chk; }); cntBind('en', chk); sync();
       $('#bks').onclick = () => { const bf = document.getElementById('bkf'), v = vals(bf), names = [], open = []; for (let i = 0; i < 5; i++) { names.push(String(v['bn' + i] || '').trim() || 'बैंक खाता ' + nd(i + 1)); open.push(+toNum(v['bo' + i]) || 0); } putRec('cdy', { id: 'cbank_' + ph, ph, names, open }); persist(); cloudSync(); toast('✔ बैंक विवरण राखियो'); render(); };
       $('#sv').onclick = () => {
-        const t = cntType(tsel.value), am = tot(), dn = t.nc ? {} : cntRead('en'), v = vals(f);
+        const t = cntType(tsel.value), am = tot(), mb = isBk(), nc = t.nc || mb, dn = nc ? {} : cntRead('en'), v = vals(f);
         if (tsel.value === '__new') { toast('पहिले नयाँ किसिम राख्नुहोस्'); return; }
         if (!am || am <= 0) { toast('रकम भर्नुहोस्'); return; }
-        if (!t.nc && denSum(dn) !== am) { toast('नोट विवरण रकमसँग मिलेन'); return; }
+        if (!nc && denSum(dn) !== am) { toast('नोट विवरण रकमसँग मिलेन'); return; }
         if (t.bank === 2 && v.bk === v.bk2) { toast('दुई खाता फरक छान्नुहोस्'); return; }
+        if (mb && t.d < 0 && am > bk.bal[+v.bk]) { toast('बैंक खाताको बाँकी अपुग — ' + num(bk.bal[+v.bk])); return; }
         if (t.bank && t.bfx < 0 && am > bk.bal[+v.bk]) { toast('बैंक खाताको बाँकी अपुग — ' + num(bk.bal[+v.bk])); return; }
         if (t.v === 'btr' && am > bk.bal[+v.bk]) { toast('बैंक खाताको बाँकी अपुग — ' + num(bk.bal[+v.bk])); return; }
-        if (t.d < 0 && am > pos.exp) { toast('नगद अपुग — हालको नगद ' + num(pos.exp)); return; }
-        if (t.d < 0) { const nd2 = denAdd(pos.den, dn, -1); if (DEN.some(k => nd2[k] < 0)) { toast('हातमा त्यति नोट छैन (नोट विवरण जाँच्नुहोस्)'); return; } }
+        if (!nc && t.d < 0 && am > pos.exp) { toast('नगद अपुग — हालको नगद ' + num(pos.exp)); return; }
+        if (!nc && t.d < 0) { const nd2 = denAdd(pos.den, dn, -1); if (DEN.some(k => nd2[k] < 0)) { toast('हातमा त्यति नोट छैन (नोट विवरण जाँच्नुहोस्)'); return; } }
         if (['sdep', 'swd', 'lnd', 'lnr', 'shr'].includes(t.v) && !String(v.acct).trim() && !String(v.name).trim()) { toast('खाता नं. वा नाम लेख्नुहोस्'); return; }
         const e = { id: 'cx' + uid(), date, ph, cname: me(), type: t.v, acct: String(v.acct).trim(), name: String(v.name).trim(), amt: am, den: dn, note: String(v.note).trim(), at: nowIso() };
-        if (t.bank) { e.bk = +v.bk; e.bkn = bk.names[e.bk]; if (t.bank === 2) { e.bk2 = +v.bk2; e.bkn2 = bk.names[e.bk2]; } }
+        if (mb) e.mode = 'bank';
+        if (t.bank || mb) { e.bk = +v.bk; e.bkn = bk.names[e.bk]; if (t.bank === 2) { e.bk2 = +v.bk2; e.bkn2 = bk.names[e.bk2]; } }
         if (t.cust) { e.tl = t.l; e.td = t.d; e.tac = t.ac; }
         if (t.split) { e.sawa = +toNum(v.sawa) || 0; e.byaj = +toNum(v.byaj) || 0; }
         putRec('ctx', e); persist(); cloudSync(); toast('✔ सुरक्षित भयो'); render();
@@ -112,7 +115,7 @@ R.cnt = (a, q) => {
 };
 
 /* ---------- upper level: who closed what, journal, approval ---------- */
-const cntVoucher = e => { const t = cntTypeOf(e); return t.lines(e).filter(l => l[1] || l[2]); };
+const cntVoucher = e => { const t = cntTypeOf(e); return t.lines(e).map(l => (e.mode === 'bank' && l[0] === 'नगद') ? [bkn(e), l[1], l[2]] : l).filter(l => l[1] || l[2]); };
 R.cntrep = (a, q) => {
   const [from, to] = getRange(q), es = cntAll().filter(e => e.date >= from && e.date <= to).sort((x, y) => (x.date + x.at) < (y.date + y.at) ? -1 : 1), ds = cntDays().filter(x => x.date >= from && x.date <= to).sort((x, y) => x.date < y.date ? 1 : -1);
   const byT = {}; es.forEach(e => { const t = cntTypeOf(e); byT[t.v] = byT[t.v] || { n: 0, amt: 0 }; byT[t.v].n++; byT[t.v].amt += e.amt; });
